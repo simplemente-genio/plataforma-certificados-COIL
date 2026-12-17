@@ -596,7 +596,7 @@ with tab_admin:
                     )
                     st.image(preview, use_container_width=True)
 
-                   incluir_academicos = st.checkbox("👨‍🏫 Incluir Constancias de Académicos Coordinadores (en carpeta `Academicos/` dentro del ZIP)", value=True)
+                incluir_academicos = st.checkbox("👨‍🏫 Incluir Constancias de Académicos Coordinadores (en carpeta `Academicos/` dentro del ZIP)", value=True)
                 coords_lista = parsear_coordinadores(datos_curso["Coordinadores"])
                 insts_unicas = list(dict.fromkeys([c["institucion"] for c in coords_lista]))
 
