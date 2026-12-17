@@ -22,7 +22,7 @@ import re
 # ==========================================
 st.set_page_config(page_title="Plataforma Certificados COIL-UCT", layout="wide")
 
-if os.path.exists("banner.png"):
+if os.path.exists("Banner_COIL_UCT_corregido.webp"):
     st.image("banner.png", use_container_width=True)
 
 @st.cache_resource
