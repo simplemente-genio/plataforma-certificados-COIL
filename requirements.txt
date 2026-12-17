@@ -1,0 +1,7 @@
+streamlit
+pandas
+pillow
+openpyxl
+pypdfium2
+gspread
+google-auth
