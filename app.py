@@ -596,61 +596,98 @@ with tab_admin:
                     )
                     st.image(preview, use_container_width=True)
 
-                    st.markdown("---")
-                    col_btn1, col_btn2 = st.columns(2)
+                   incluir_academicos = st.checkbox("👨‍🏫 Incluir Constancias de Académicos Coordinadores (en carpeta `Academicos/` dentro del ZIP)", value=True)
+                coords_lista = parsear_coordinadores(datos_curso["Coordinadores"])
+                insts_unicas = list(dict.fromkeys([c["institucion"] for c in coords_lista]))
 
-                    with col_btn1:
-                        if st.button("✅ APROBAR, GENERAR Y ENVIAR POR CORREO", type="primary"):
-                            with st.spinner("Generando certificados PDF y enviando correo al académico..."):
-                                buffer_zip = io.BytesIO()
-                                with zipfile.ZipFile(buffer_zip, "w") as zf:
-                                    for _, fila_est in est_editados.iterrows():
-                                        diploma = construir_diploma(
+                if incluir_academicos and coords_lista:
+                    with st.expander("👀 Vista Previa Constancia Académico (Primer coordinador)", expanded=False):
+                        preview_acad = construir_constancia_academico(
+                            plantilla=plantilla,
+                            datos_curso=datos_curso,
+                            coord=coords_lista[0],
+                            todas_instituciones=insts_unicas,
+                            nombre_director=nombre_director,
+                            cargo_director=cargo_director,
+                            cfg=cfg_diseno
+                        )
+                        st.image(preview_acad, use_container_width=True)
+
+                st.markdown("---")
+                col_btn1, col_btn2 = st.columns(2)
+
+                with col_btn1:
+                    if st.button("✅ APROBAR, GENERAR Y ENVIAR POR CORREO", type="primary"):
+                        with st.spinner("Generando certificados PDF (Estudiantes y Académicos) y enviando correo..."):
+                            buffer_zip = io.BytesIO()
+                            with zipfile.ZipFile(buffer_zip, "w") as zf:
+                                # Carpeta Estudiantes/
+                                for _, fila_est in est_editados.iterrows():
+                                    diploma = construir_diploma(
+                                        plantilla=plantilla,
+                                        datos_curso=datos_curso,
+                                        est=fila_est,
+                                        nombre_director=nombre_director,
+                                        cargo_director=cargo_director,
+                                        cfg=cfg_diseno
+                                    )
+                                    buf_pdf = io.BytesIO()
+                                    diploma.save(buf_pdf, format="PDF", resolution=300.0)
+                                    zf.writestr(f"Estudiantes/Certificado_{str(fila_est['Nombre']).strip()}.pdf", buf_pdf.getvalue())
+
+                                # Carpeta Academicos/
+                                if incluir_academicos:
+                                    for c in coords_lista:
+                                        const = construir_constancia_academico(
                                             plantilla=plantilla,
                                             datos_curso=datos_curso,
-                                            est=fila_est,
+                                            coord=c,
+                                            todas_instituciones=insts_unicas,
                                             nombre_director=nombre_director,
                                             cargo_director=cargo_director,
                                             cfg=cfg_diseno
                                         )
-                                        buf_pdf = io.BytesIO()
-                                        diploma.save(buf_pdf, format="PDF", resolution=300.0)
-                                        zf.writestr(f"Certificado_{str(fila_est['Nombre']).strip()}.pdf", buf_pdf.getvalue())
+                                        buf_pdf_a = io.BytesIO()
+                                        const.save(buf_pdf_a, format="PDF", resolution=300.0)
+                                        zf.writestr(f"Academicos/Constancia_{c['nombre']}.pdf", buf_pdf_a.getvalue())
 
-                                # 1. Enviar correo automático
-                                enviar_zip_por_correo(
-                                    destinatario=datos_curso["Email_Contacto"],
-                                    datos_curso=datos_curso,
-                                    buffer_zip=buffer_zip,
-                                    total_est=len(est_editados)
-                                )
-
-                                # 2. Actualizar estado en Google Sheets
-                                celda = ws_sol.find(id_seleccionado)
-                                ws_sol.update_cell(celda.row, 11, "Aprobado")
-                                ws_sol.update_cell(celda.row, 12, obtener_fecha_chile())
-                                ws_sol.update_cell(celda.row, 13, nombre_director)
-
-                            st.balloons()
-                            st.success(f"🎉 ¡Certificados aprobados y enviados automáticamente a {datos_curso['Email_Contacto']}!")
-
-                    with col_btn2:
-                        # Botón de respaldo por si también quieres descargar el ZIP tú mismo
-                        if st.button("⬇️ Generar solo copia de respaldo (.zip)"):
-                            buffer_zip_local = io.BytesIO()
-                            with zipfile.ZipFile(buffer_zip_local, "w") as zf:
-                                for _, fila_est in est_editados.iterrows():
-                                    diploma = construir_diploma(plantilla, datos_curso, fila_est, nombre_director, cargo_director, cfg_diseno)
-                                    buf_pdf = io.BytesIO()
-                                    diploma.save(buf_pdf, format="PDF", resolution=300.0)
-                                    zf.writestr(f"Certificado_{str(fila_est['Nombre']).strip()}.pdf", buf_pdf.getvalue())
-                            st.download_button(
-                                label="Descargar ZIP de respaldo",
-                                data=buffer_zip_local.getvalue(),
-                                file_name=f"Respaldo_{id_seleccionado}.zip",
-                                mime="application/zip"
+                            enviar_zip_por_correo(
+                                destinatario=datos_curso["Email_Contacto"],
+                                datos_curso=datos_curso,
+                                buffer_zip=buffer_zip,
+                                total_est=len(est_editados)
                             )
 
+                            celda = ws_sol.find(id_seleccionado)
+                            ws_sol.update_cell(celda.row, 9, "Aprobado")
+                            ws_sol.update_cell(celda.row, 10, obtener_fecha_chile())
+                            ws_sol.update_cell(celda.row, 11, nombre_director)
+
+                        st.balloons()
+                        st.success(f"🎉 ¡Certificados aprobados y enviados automáticamente a {datos_curso['Email_Contacto']}!")
+
+                with col_btn2:
+                    if st.button("⬇️ Generar solo copia de respaldo (.zip)"):
+                        buffer_zip_local = io.BytesIO()
+                        with zipfile.ZipFile(buffer_zip_local, "w") as zf:
+                            for _, fila_est in est_editados.iterrows():
+                                diploma = construir_diploma(plantilla, datos_curso, fila_est, nombre_director, cargo_director, cfg_diseno)
+                                buf_pdf = io.BytesIO()
+                                diploma.save(buf_pdf, format="PDF", resolution=300.0)
+                                zf.writestr(f"Estudiantes/Certificado_{str(fila_est['Nombre']).strip()}.pdf", buf_pdf.getvalue())
+                            if incluir_academicos:
+                                for c in coords_lista:
+                                    const = construir_constancia_academico(plantilla, datos_curso, c, insts_unicas, nombre_director, cargo_director, cfg_diseno)
+                                    buf_pdf_a = io.BytesIO()
+                                    const.save(buf_pdf_a, format="PDF", resolution=300.0)
+                                    zf.writestr(f"Academicos/Constancia_{c['nombre']}.pdf", buf_pdf_a.getvalue())
+
+                        st.download_button(
+                            label="Descargar ZIP de respaldo",
+                            data=buffer_zip_local.getvalue(),
+                            file_name=f"Respaldo_{id_seleccionado}.zip",
+                            mime="application/zip"
+                        )
     elif clave != "":
         st.error("❌ Contraseña incorrecta.")
 
