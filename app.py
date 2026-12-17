@@ -100,11 +100,14 @@ def parsear_coordinadores(texto_coords):
             coords.append({"nombre": p, "institucion": "Universidad Católica de Temuco"})
     return coords
 
-def cargar_fuente(nombre_archivo, tamano):
-    """Busca la fuente en mayúsculas o minúsculas; si no existe, usa fuente por defecto."""
-    for ruta in (nombre_archivo, nombre_archivo.lower(), nombre_archivo.upper()):
-        if os.path.exists(ruta):
-            return ImageFont.truetype(ruta, tamano)
+def cargar_fuente(nombres_archivo, tamano):
+    """Acepta un nombre o lista de nombres candidatos y los busca en mayúsculas/minúsculas."""
+    if isinstance(nombres_archivo, str):
+        nombres_archivo = [nombres_archivo]
+    for nombre in nombres_archivo:
+        for ruta in (nombre, nombre.lower(), nombre.upper()):
+            if os.path.exists(ruta):
+                return ImageFont.truetype(ruta, tamano)
     return ImageFont.load_default(size=tamano)
 
 # ==========================================
@@ -179,15 +182,23 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
     f_nombre = cargar_fuente("CALIBRIB.TTF", cfg["size_nombre"])
     f_reg = cargar_fuente("CALIBRI.TTF", cfg["size_cuerpo"])
     f_bold = cargar_fuente("CALIBRIB.TTF", cfg["size_cuerpo"])
-    f_cierre = cargar_fuente("CALIBRIB.TTF", max(12, cfg["size_cuerpo"] - 4))
+    # Calibri Light Italic para el texto de cierre (con respaldo automático)
+    f_cierre = cargar_fuente(
+        ["CALIBRILI.TTF", "CALIBRII.TTF", "CALIBRIL.TTF", "CALIBRI.TTF"],
+        max(12, cfg["size_cuerpo"] - 4)
+    )
     f_dir = cargar_fuente("CALIBRIB.TTF", cfg["size_firma_txt"])
     f_cargo = cargar_fuente("CALIBRI.TTF", max(10, cfg["size_firma_txt"] - 4))
-    f_fecha = cargar_fuente("CALIBRIB.TTF", cfg["size_fecha"])
+    f_fecha = cargar_fuente("CALIBRI.TTF", cfg["size_fecha"])
+
+    # Distancia simétrica entre: encabezado -> nombre -> párrafo principal
+    gap_vertical = max(40, cfg["y_cuerpo"] - cfg["y_nombre"])
+    y_autoridad = cfg["y_nombre"] - gap_vertical
 
     # 1. Encabezado de autoridad
     linea_autoridad = f"{nombre_director}, Director de Relaciones Internacionales, deja constancia que:"
     draw.text(
-        (ancho_img / 2, cfg["y_nombre"] - 110),
+        (ancho_img / 2, y_autoridad),
         linea_autoridad,
         fill="#333333",
         anchor="mm",
@@ -219,7 +230,7 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
         (f"{datos_curso['Coordinadores']}.", True),
     ]
 
-    y_fin_cuerpo = dibujar_parrafo_justificado(
+    dibujar_parrafo_justificado(
         draw=draw,
         segmentos=segmentos_cuerpo,
         x_inicio=cfg["margen_x"],
@@ -230,9 +241,9 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
         fuente_bold=f_bold
     )
 
-    # 4. Frase de cierre (más arriba, pegada al término del párrafo)
+    # 4. Frase de cierre en Calibri Light cursiva (eje Y 1700 por defecto)
     draw.text(
-        (ancho_img / 2, y_fin_cuerpo + 35),
+        (ancho_img / 2, cfg["y_cierre"]),
         "Se extiende la presente constancia para los fines que el estudiante estime convenientes.",
         fill="#0070C0",
         anchor="mm",
@@ -278,14 +289,20 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
     f_nombre = cargar_fuente("CALIBRIB.TTF", cfg["size_nombre"])
     f_reg = cargar_fuente("CALIBRI.TTF", cfg["size_cuerpo"])
     f_bold = cargar_fuente("CALIBRIB.TTF", cfg["size_cuerpo"])
-    f_cierre = cargar_fuente("CALIBRIB.TTF", max(12, cfg["size_cuerpo"] - 4))
+    f_cierre = cargar_fuente(
+        ["CALIBRILI.TTF", "CALIBRII.TTF", "CALIBRIL.TTF", "CALIBRI.TTF"],
+        max(12, cfg["size_cuerpo"] - 4)
+    )
     f_dir = cargar_fuente("CALIBRIB.TTF", cfg["size_firma_txt"])
     f_cargo = cargar_fuente("CALIBRI.TTF", max(10, cfg["size_firma_txt"] - 4))
-    f_fecha = cargar_fuente("CALIBRIB.TTF", cfg["size_fecha"])
+    f_fecha = cargar_fuente("CALIBRI.TTF", cfg["size_fecha"])
+
+    gap_vertical = max(40, cfg["y_cuerpo"] - cfg["y_nombre"])
+    y_autoridad = cfg["y_nombre"] - gap_vertical
 
     # 1. Título CONSTANCIA
     draw.text(
-        (ancho_img / 2, cfg["y_nombre"] - 190),
+        (ancho_img / 2, y_autoridad - 90),
         "CONSTANCIA",
         fill="#0070C0",
         anchor="mm",
@@ -295,7 +312,7 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
     # 2. Encabezado de autoridad
     linea_autoridad = f"{nombre_director}, Director de Relaciones Internacionales, deja constancia que:"
     draw.text(
-        (ancho_img / 2, cfg["y_nombre"] - 105),
+        (ancho_img / 2, y_autoridad),
         linea_autoridad,
         fill="#333333",
         anchor="mm",
@@ -341,7 +358,7 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
         (", promoviendo el intercambio académico e intercultural entre estudiantes de ambas instituciones, y contempló una dedicación total de ", False),
         (f"{datos_curso['Horas']} horas cronológicas.", False),
     ]
-    y_fin_p2 = dibujar_parrafo_justificado(
+    dibujar_parrafo_justificado(
         draw=draw,
         segmentos=seg_p2,
         x_inicio=cfg["margen_x"],
@@ -352,9 +369,9 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
         fuente_bold=f_bold
     )
 
-    # 6. Frase de cierre en azul (más arriba)
+    # 6. Frase de cierre en Calibri Light cursiva (eje Y 1700 por defecto)
     draw.text(
-        (ancho_img / 2, y_fin_p2 + 25),
+        (ancho_img / 2, cfg["y_cierre"]),
         f"Se extiende la presente constancia para los fines que {trato} estime convenientes.",
         fill="#0070C0",
         anchor="mm",
@@ -575,12 +592,13 @@ with tab_admin:
                 "y_cuerpo": g3.number_input("Eje Y Inicio Párrafo", 0, alto_p, int(alto_p * 0.49), 10),
                 "size_cuerpo": g4.number_input("Tamaño Párrafo", 15, 120, 54, 2),
                 "margen_x": g1.number_input("Margen Lateral (X)", 50, 1000, 220, 10),
-                "y_firma_img": g2.number_input("Eje Y Imagen Firma", 0, alto_p, 2000, 10),
-                "ancho_firma": g3.number_input("Ancho Imagen Firma", 100, 1000, 320, 10),
-                "y_firma_nombre": g4.number_input("Eje Y Texto Director", 0, alto_p, 2180, 10),
-                "size_firma_txt": g1.number_input("Tamaño Texto Director", 14, 80, 34, 2),
-                "margen_y_fecha": g2.number_input("Distancia Inferior Fecha", 30, 500, 110, 10),
-                "size_fecha": g3.number_input("Tamaño Fecha", 14, 80, 30, 2),
+                "y_cierre": g2.number_input("Eje Y Frase Cierre", 0, alto_p, 1700, 10),
+                "y_firma_img": g3.number_input("Eje Y Imagen Firma", 0, alto_p, 2000, 10),
+                "ancho_firma": g4.number_input("Ancho Imagen Firma", 100, 1000, 320, 10),
+                "y_firma_nombre": g1.number_input("Eje Y Texto Director", 0, alto_p, 2180, 10),
+                "size_firma_txt": g2.number_input("Tamaño Texto Director", 14, 80, 34, 2),
+                "margen_y_fecha": g3.number_input("Distancia Inferior Fecha", 30, 500, 110, 10),
+                "size_fecha": g4.number_input("Tamaño Fecha", 14, 100, 42, 2),
             }
 
         sheet = conectar_gsheets()
