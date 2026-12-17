@@ -179,11 +179,22 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
     f_nombre = cargar_fuente("CALIBRIB.TTF", cfg["size_nombre"])
     f_reg = cargar_fuente("CALIBRI.TTF", cfg["size_cuerpo"])
     f_bold = cargar_fuente("CALIBRIB.TTF", cfg["size_cuerpo"])
+    f_cierre = cargar_fuente("CALIBRIB.TTF", max(12, cfg["size_cuerpo"] - 4))
     f_dir = cargar_fuente("CALIBRIB.TTF", cfg["size_firma_txt"])
     f_cargo = cargar_fuente("CALIBRI.TTF", max(10, cfg["size_firma_txt"] - 4))
     f_fecha = cargar_fuente("CALIBRIB.TTF", cfg["size_fecha"])
 
-    # 1. Nombre del Estudiante (Centrado)
+    # 1. Encabezado de autoridad
+    linea_autoridad = f"{nombre_director}, Director de Relaciones Internacionales, deja constancia que:"
+    draw.text(
+        (ancho_img / 2, cfg["y_nombre"] - 110),
+        linea_autoridad,
+        fill="#333333",
+        anchor="mm",
+        font=f_reg
+    )
+
+    # 2. Nombre del Estudiante (Centrado)
     draw.text(
         (ancho_img / 2, cfg["y_nombre"]),
         str(est["Nombre"]).strip().upper(),
@@ -192,7 +203,7 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
         font=f_nombre
     )
 
-    # 2. Cuerpo del texto justificado con negritas dinámicas
+    # 3. Cuerpo del texto justificado con negritas dinámicas
     segmentos_cuerpo = [
         ("Estudiante de la carrera de ", False),
         (str(est["Carrera"]).strip(), True),
@@ -208,7 +219,7 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
         (f"{datos_curso['Coordinadores']}.", True),
     ]
 
-    dibujar_parrafo_justificado(
+    y_fin_cuerpo = dibujar_parrafo_justificado(
         draw=draw,
         segmentos=segmentos_cuerpo,
         x_inicio=cfg["margen_x"],
@@ -219,7 +230,16 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
         fuente_bold=f_bold
     )
 
-    # 3. Imagen de Firma desde GitHub + Nombre y Cargo del Director/a
+    # 4. Frase de cierre (más arriba, pegada al término del párrafo)
+    draw.text(
+        (ancho_img / 2, y_fin_cuerpo + 35),
+        "Se extiende la presente constancia para los fines que el estudiante estime convenientes.",
+        fill="#0070C0",
+        anchor="mm",
+        font=f_cierre
+    )
+
+    # 5. Imagen de Firma + Nombre y Cargo CENTRADO debajo de ella
     if os.path.exists("firma.png"):
         firma_img = Image.open("firma.png").convert("RGBA")
         ratio = cfg["ancho_firma"] / firma_img.width
@@ -229,9 +249,16 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
         cert.paste(firma_img, (pos_x_firma, cfg["y_firma_img"]), firma_img)
 
     draw.text((ancho_img / 2, cfg["y_firma_nombre"]), nombre_director, fill="#111111", anchor="mm", font=f_dir)
-    draw.text((ancho_img / 2, cfg["y_firma_nombre"] + cfg["size_firma_txt"] + 6), cargo_director, fill="#333333", anchor="mm", font=f_cargo)
+    draw.text(
+        (ancho_img / 2, cfg["y_firma_nombre"] + cfg["size_firma_txt"] + 16),
+        cargo_director,
+        fill="#333333",
+        anchor="ma",
+        align="center",
+        font=f_cargo
+    )
 
-    # 4. Fecha esquina inferior derecha
+    # 6. Fecha esquina inferior derecha
     draw.text(
         (ancho_img - cfg["margen_x"], alto_img - cfg["margen_y_fecha"]),
         obtener_fecha_chile(),
@@ -251,14 +278,14 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
     f_nombre = cargar_fuente("CALIBRIB.TTF", cfg["size_nombre"])
     f_reg = cargar_fuente("CALIBRI.TTF", cfg["size_cuerpo"])
     f_bold = cargar_fuente("CALIBRIB.TTF", cfg["size_cuerpo"])
-    f_cierre = cargar_fuente("CALIBRIB.TTF", max(12, cfg["size_cuerpo"] - 2))
+    f_cierre = cargar_fuente("CALIBRIB.TTF", max(12, cfg["size_cuerpo"] - 4))
     f_dir = cargar_fuente("CALIBRIB.TTF", cfg["size_firma_txt"])
     f_cargo = cargar_fuente("CALIBRI.TTF", max(10, cfg["size_firma_txt"] - 4))
     f_fecha = cargar_fuente("CALIBRIB.TTF", cfg["size_fecha"])
 
     # 1. Título CONSTANCIA
     draw.text(
-        (ancho_img / 2, cfg["y_nombre"] - 140),
+        (ancho_img / 2, cfg["y_nombre"] - 190),
         "CONSTANCIA",
         fill="#0070C0",
         anchor="mm",
@@ -266,9 +293,9 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
     )
 
     # 2. Encabezado de autoridad
-    linea_autoridad = f"{nombre_director}, director de Relaciones Internacionales, deja constancia que:"
+    linea_autoridad = f"{nombre_director}, Director de Relaciones Internacionales, deja constancia que:"
     draw.text(
-        (ancho_img / 2, cfg["y_nombre"] - 75),
+        (ancho_img / 2, cfg["y_nombre"] - 105),
         linea_autoridad,
         fill="#333333",
         anchor="mm",
@@ -325,16 +352,16 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
         fuente_bold=f_bold
     )
 
-    # 6. Frase de cierre en azul
+    # 6. Frase de cierre en azul (más arriba)
     draw.text(
-        (ancho_img / 2, y_fin_p2 + 45),
+        (ancho_img / 2, y_fin_p2 + 25),
         f"Se extiende la presente constancia para los fines que {trato} estime convenientes.",
         fill="#0070C0",
         anchor="mm",
         font=f_cierre
     )
 
-    # 7. Firma y cargo
+    # 7. Firma y cargo CENTRADO
     if os.path.exists("firma.png"):
         firma_img = Image.open("firma.png").convert("RGBA")
         ratio = cfg["ancho_firma"] / firma_img.width
@@ -344,7 +371,14 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
         cert.paste(firma_img, (pos_x_firma, cfg["y_firma_img"]), firma_img)
 
     draw.text((ancho_img / 2, cfg["y_firma_nombre"]), nombre_director, fill="#111111", anchor="mm", font=f_dir)
-    draw.text((ancho_img / 2, cfg["y_firma_nombre"] + cfg["size_firma_txt"] + 6), cargo_director, fill="#333333", anchor="mm", font=f_cargo)
+    draw.text(
+        (ancho_img / 2, cfg["y_firma_nombre"] + cfg["size_firma_txt"] + 16),
+        cargo_director,
+        fill="#333333",
+        anchor="ma",
+        align="center",
+        font=f_cargo
+    )
 
     # 8. Fecha
     draw.text(
@@ -537,16 +571,16 @@ with tab_admin:
             g1, g2, g3, g4 = st.columns(4)
             cfg_diseno = {
                 "y_nombre": g1.number_input("Eje Y Nombre", 0, alto_p, int(alto_p * 0.42), 10),
-                "size_nombre": g2.number_input("Tamaño Nombre", 20, 200, 68, 2),
+                "size_nombre": g2.number_input("Tamaño Nombre", 20, 200, 120, 2),
                 "y_cuerpo": g3.number_input("Eje Y Inicio Párrafo", 0, alto_p, int(alto_p * 0.49), 10),
-                "size_cuerpo": g4.number_input("Tamaño Párrafo", 15, 100, 34, 2),
+                "size_cuerpo": g4.number_input("Tamaño Párrafo", 15, 120, 54, 2),
                 "margen_x": g1.number_input("Margen Lateral (X)", 50, 1000, 220, 10),
-                "y_firma_img": g2.number_input("Eje Y Imagen Firma", 0, alto_p, int(alto_p * 0.72), 10),
+                "y_firma_img": g2.number_input("Eje Y Imagen Firma", 0, alto_p, 2000, 10),
                 "ancho_firma": g3.number_input("Ancho Imagen Firma", 100, 1000, 320, 10),
-                "y_firma_nombre": g4.number_input("Eje Y Texto Director", 0, alto_p, int(alto_p * 0.83), 10),
-                "size_firma_txt": g1.number_input("Tamaño Texto Director", 14, 80, 28, 2),
+                "y_firma_nombre": g4.number_input("Eje Y Texto Director", 0, alto_p, 2180, 10),
+                "size_firma_txt": g1.number_input("Tamaño Texto Director", 14, 80, 34, 2),
                 "margen_y_fecha": g2.number_input("Distancia Inferior Fecha", 30, 500, 110, 10),
-                "size_fecha": g3.number_input("Tamaño Fecha", 14, 80, 26, 2),
+                "size_fecha": g3.number_input("Tamaño Fecha", 14, 80, 30, 2),
             }
 
         sheet = conectar_gsheets()
