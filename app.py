@@ -76,6 +76,17 @@ def obtener_fecha_chile():
     ahora = datetime.now(ZoneInfo("America/Santiago"))
     return f"Temuco, {ahora.day} de {meses[ahora.month - 1]} de {ahora.year}"
 
+def formatear_lista_coordinadores(lista_str):
+    """Une 1, 2, 3 o más coordinadores con comas y 'y' antes del último."""
+    items = [x.strip() for x in lista_str if x.strip()]
+    if len(items) == 0:
+        return ""
+    if len(items) == 1:
+        return items[0]
+    if len(items) == 2:
+        return f"{items[0]} y {items[1]}"
+    return ", ".join(items[:-1]) + f" y {items[-1]}"
+    
 # ==========================================
 # 2. MOTOR DE RENDERIZADO JUSTIFICADO Y FIRMA
 # ==========================================
@@ -213,6 +224,136 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
     draw.text((ancho_img / 2, cfg["y_firma_nombre"] + cfg["size_firma_txt"] + 6), cargo_director, fill="#333333", anchor="mm", font=f_cargo)
 
     # 4. Fecha esquina inferior derecha
+    draw.text(
+        (ancho_img - cfg["margen_x"], alto_img - cfg["margen_y_fecha"]),
+        obtener_fecha_chile(),
+        fill="#333333",
+        anchor="rm",
+        font=f_fecha
+    )
+
+    return cert
+
+import re
+
+def parsear_coordinadores(texto_coords):
+    """Extrae lista de diccionarios [{'nombre': ..., 'institucion': ...}] desde 'Juan (UCT) y María (UNAM)'."""
+    partes = re.split(r',\s*|\s+y\s+', str(texto_coords))
+    coords = []
+    for p in partes:
+        p = p.strip()
+        m = re.match(r'^(.*?)\s*\(([^)]+)\)$', p)
+        if m:
+            coords.append({"nombre": m.group(1).strip(), "institucion": m.group(2).strip()})
+        elif p:
+            coords.append({"nombre": p, "institucion": "Universidad Católica de Temuco"})
+    return coords
+
+def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituciones, nombre_director, cargo_director, cfg, trato="el/la académico/a"):
+    cert = plantilla.copy()
+    draw = ImageDraw.Draw(cert)
+    ancho_img, alto_img = cert.size
+
+    f_titulo = ImageFont.truetype("CALIBRIB.TTF", cfg["size_nombre"] - 8)
+    f_nombre = ImageFont.truetype("CALIBRIB.TTF", cfg["size_nombre"])
+    f_reg = ImageFont.truetype("CALIBRI.TTF", cfg["size_cuerpo"])
+    f_bold = ImageFont.truetype("CALIBRIB.TTF", cfg["size_cuerpo"])
+    f_cierre = ImageFont.truetype("CALIBRIB.TTF", cfg["size_cuerpo"] - 2)
+    f_dir = ImageFont.truetype("CALIBRIB.TTF", cfg["size_firma_txt"])
+    f_cargo = ImageFont.truetype("CALIBRI.TTF", cfg["size_firma_txt"] - 4)
+    f_fecha = ImageFont.truetype("CALIBRI.TTF", cfg["size_fecha"])
+
+    # 1. Título CONSTANCIA
+    draw.text(
+        (ancho_img / 2, cfg["y_nombre"] - 140),
+        "CONSTANCIA",
+        fill="#0070C0",
+        anchor="mm",
+        font=f_titulo
+    )
+
+    # 2. Encabezado de autoridad
+    linea_autoridad = f"{nombre_director}, director de Relaciones Internacionales, deja constancia que:"
+    draw.text(
+        (ancho_img / 2, cfg["y_nombre"] - 75),
+        linea_autoridad,
+        fill="#333333",
+        anchor="mm",
+        font=f_reg
+    )
+
+    # 3. Nombre del Académico (Centrado, Azul)
+    draw.text(
+        (ancho_img / 2, cfg["y_nombre"]),
+        str(coord["nombre"]).strip(),
+        fill="#0070C0",
+        anchor="mm",
+        font=f_nombre
+    )
+
+    # 4. Párrafo 1 (Justificado)
+    sem_txt = str(datos_curso["Semestre"]).lower()
+    seg_p1 = [
+        ("Académico/a de ", False),
+        (str(coord["institucion"]).strip(), False),
+        (", participó exitosamente en calidad de ", False),
+        ("docente coordinador", True),
+        (" en el curso COIL ", False),
+        (f"{datos_curso['Nombre_Curso']}", True),
+        (f", desarrollado durante el {sem_txt} semestre de {datos_curso['Anio']}.", False),
+    ]
+    y_fin_p1 = dibujar_parrafo_justificado(
+        draw=draw,
+        segmentos=seg_p1,
+        x_inicio=cfg["margen_x"],
+        y_inicio=cfg["y_cuerpo"],
+        ancho_max=ancho_img - (2 * cfg["margen_x"]),
+        interlineado=int(cfg["size_cuerpo"] * 1.45),
+        fuente_reg=f_reg,
+        fuente_bold=f_bold
+    )
+
+    # 5. Párrafo 2 (Justificado)
+    inst_unidas = formatear_lista_coordinadores(todas_instituciones)
+    seg_p2 = [
+        ("Esta experiencia de aprendizaje colaborativo internacional (Collaborative Online International Learning – COIL) fue ejecutada conjuntamente entre ", False),
+        (f"{inst_unidas}", False),
+        (", promoviendo el intercambio académico e intercultural entre estudiantes de ambas instituciones, y contempló una dedicación total de ", False),
+        (f"{datos_curso['Horas']} horas cronológicas.", False),
+    ]
+    y_fin_p2 = dibujar_parrafo_justificado(
+        draw=draw,
+        segmentos=seg_p2,
+        x_inicio=cfg["margen_x"],
+        y_inicio=y_fin_p1 + 25,
+        ancho_max=ancho_img - (2 * cfg["margen_x"]),
+        interlineado=int(cfg["size_cuerpo"] * 1.45),
+        fuente_reg=f_reg,
+        fuente_bold=f_bold
+    )
+
+    # 6. Frase de cierre en azul
+    draw.text(
+        (ancho_img / 2, y_fin_p2 + 45),
+        f"Se extiende la presente constancia para los fines que {trato} estime convenientes.",
+        fill="#0070C0",
+        anchor="mm",
+        font=f_cierre
+    )
+
+    # 7. Firma y cargo
+    if os.path.exists("firma.png"):
+        firma_img = Image.open("firma.png").convert("RGBA")
+        ratio = cfg["ancho_firma"] / firma_img.width
+        nuevo_alto = int(firma_img.height * ratio)
+        firma_img = firma_img.resize((cfg["ancho_firma"], nuevo_alto), Image.Resampling.LANCZOS)
+        pos_x_firma = int((ancho_img - cfg["ancho_firma"]) / 2)
+        cert.paste(firma_img, (pos_x_firma, cfg["y_firma_img"]), firma_img)
+
+    draw.text((ancho_img / 2, cfg["y_firma_nombre"]), nombre_director, fill="#111111", anchor="mm", font=f_dir)
+    draw.text((ancho_img / 2, cfg["y_firma_nombre"] + cfg["size_firma_txt"] + 6), cargo_director, fill="#333333", anchor="mm", font=f_cargo)
+
+    # 8. Fecha
     draw.text(
         (ancho_img - cfg["margen_x"], alto_img - cfg["margen_y_fecha"]),
         obtener_fecha_chile(),
