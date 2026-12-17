@@ -14,16 +14,15 @@ from email import encoders
 import io
 import zipfile
 import uuid
+import os
 
 # ==========================================
 # 1. CONFIGURACIÓN INICIAL Y CONEXIONES
 # ==========================================
 st.set_page_config(page_title="Plataforma Certificados COIL-UCT", layout="wide")
 
-try:
+if os.path.exists("banner.png"):
     st.image("banner.png", use_container_width=True)
-except FileNotFoundError:
-    pass
 
 @st.cache_resource
 def conectar_gsheets():
@@ -42,9 +41,9 @@ def inicializar_hojas(sheet):
     ws_sol = sheet.worksheet("Solicitudes")
     if not ws_sol.row_values(1):
         ws_sol.append_row([
-            "ID_Solicitud", "Fecha_Envio", "Email_Contacto", "Coord_UCT",
-            "Coord_Socio", "Inst_Socia", "Nombre_Curso", "Horas",
-            "Semestre", "Anio", "Estado", "Fecha_Aprobacion", "Director_Firmante"
+            "ID_Solicitud", "Fecha_Envio", "Email_Contacto", "Coordinadores",
+            "Nombre_Curso", "Horas", "Semestre", "Anio",
+            "Estado", "Fecha_Aprobacion", "Director_Firmante"
         ])
     ws_est = sheet.worksheet("Estudiantes")
     if not ws_est.row_values(1):
@@ -76,14 +75,21 @@ def obtener_fecha_chile():
     ahora = datetime.now(ZoneInfo("America/Santiago"))
     return f"Temuco, {ahora.day} de {meses[ahora.month - 1]} de {ahora.year}"
 
+def formatear_lista_coordinadores(lista_str):
+    """Une 1, 2, 3 o más coordinadores con comas y 'y' antes del último."""
+    items = [x.strip() for x in lista_str if x.strip()]
+    if len(items) == 0:
+        return ""
+    if len(items) == 1:
+        return items[0]
+    if len(items) == 2:
+        return f"{items[0]} y {items[1]}"
+    return ", ".join(items[:-1]) + f" y {items[-1]}"
+
 # ==========================================
 # 2. MOTOR DE RENDERIZADO JUSTIFICADO Y FIRMA
 # ==========================================
 def dibujar_parrafo_justificado(draw, segmentos, x_inicio, y_inicio, ancho_max, interlineado, fuente_reg, fuente_bold, color_texto="#222222"):
-    """
-    Dibuja un párrafo con alineación justificada mezclando texto normal y negrita.
-    segmentos = lista de tuplas (texto, es_negrita)
-    """
     palabras = []
     for texto, es_bold in segmentos:
         fuente = fuente_bold if es_bold else fuente_reg
@@ -133,7 +139,7 @@ def dibujar_parrafo_justificado(draw, segmentos, x_inicio, y_inicio, ancho_max, 
 
 def cargar_plantilla_base():
     for nombre in ["plantilla_base.png", "plantilla_base.jpg", "plantilla_base.pdf"]:
-        try:
+        if os.path.exists(nombre):
             if nombre.endswith(".pdf"):
                 pdf = pdfium.PdfDocument(nombre)
                 bitmap = pdf[0].render(scale=300/72)
@@ -142,8 +148,6 @@ def cargar_plantilla_base():
                 return img
             else:
                 return Image.open(nombre).convert("RGB")
-        except FileNotFoundError:
-            continue
     return None
 
 def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_director, cfg):
@@ -180,10 +184,7 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
         (", con una duración total de ", False),
         (f"{datos_curso['Horas']} horas cronológicas", True),
         (", bajo la coordinación académica de ", False),
-        (str(datos_curso["Coord_UCT"]).strip(), True),
-        (" (Universidad Católica de Temuco) y ", False),
-        (str(datos_curso["Coord_Socio"]).strip(), True),
-        (f" ({datos_curso['Inst_Socia']}).", True),
+        (f"{datos_curso['Coordinadores']}.", True),
     ]
 
     dibujar_parrafo_justificado(
@@ -198,16 +199,13 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
     )
 
     # 3. Imagen de Firma desde GitHub + Nombre y Cargo del Director/a
-    try:
+    if os.path.exists("firma.png"):
         firma_img = Image.open("firma.png").convert("RGBA")
-        # Redimensionar proporcionalmente al ancho configurado
         ratio = cfg["ancho_firma"] / firma_img.width
         nuevo_alto = int(firma_img.height * ratio)
         firma_img = firma_img.resize((cfg["ancho_firma"], nuevo_alto), Image.Resampling.LANCZOS)
         pos_x_firma = int((ancho_img - cfg["ancho_firma"]) / 2)
         cert.paste(firma_img, (pos_x_firma, cfg["y_firma_img"]), firma_img)
-    except FileNotFoundError:
-        pass
 
     draw.text((ancho_img / 2, cfg["y_firma_nombre"]), nombre_director, fill="#111111", anchor="mm", font=f_dir)
     draw.text((ancho_img / 2, cfg["y_firma_nombre"] + cfg["size_firma_txt"] + 6), cargo_director, fill="#333333", anchor="mm", font=f_cargo)
@@ -278,17 +276,29 @@ with tab_academico:
         col1, col2 = st.columns(2)
         with col1:
             nombre_curso = st.text_input("Nombre del Curso COIL *")
-            coord_uct = st.text_input("Académico/a Coordinador/a UCT *")
             email_contacto = st.text_input("Correo electrónico donde recibirá los certificados *")
-            horas = st.number_input("Duración en horas cronológicas *", min_value=1, max_value=500, value=16, step=1)
         with col2:
-            coord_socio = st.text_input("Académico/a Coordinador/a Institución Socia *")
-            inst_socia = st.text_input("Nombre Institución Socia *")
-            c_sem, c_anio = st.columns(2)
+            c_sem, c_anio, c_hrs = st.columns(3)
             with c_sem:
                 semestre = st.selectbox("Semestre *", ["Primer", "Segundo"])
             with c_anio:
                 anio = st.number_input("Año *", min_value=2024, max_value=2035, value=2026, step=1)
+            with c_hrs:
+                horas = st.number_input("Horas cronológicas *", min_value=1, max_value=500, value=16, step=1)
+
+        st.markdown("---")
+        st.markdown("**Académicos/as Coordinadores/as del Curso COIL ***")
+        st.caption("Puede agregar 2, 3 o más colaboradores haciendo clic en la fila vacía inferior (+).")
+        df_coords_inicial = pd.DataFrame([
+            {"Nombre Académico/a": "", "Institución": "Universidad Católica de Temuco"},
+            {"Nombre Académico/a": "", "Institución": ""}
+        ])
+        coords_editados = st.data_editor(
+            df_coords_inicial,
+            num_rows="dynamic",
+            use_container_width=True,
+            key="editor_coordinadores"
+        )
 
         st.markdown("---")
         st.markdown("**Nómina de Estudiantes Aprobados**")
@@ -298,12 +308,24 @@ with tab_academico:
         enviado = st.form_submit_button("📤 Enviar Solicitud a Revisión")
 
     if enviado:
-        if not all([nombre_curso, coord_uct, coord_socio, inst_socia, email_contacto, archivo_est]):
-            st.error("⚠️ Por favor complete todos los campos obligatorios (*) y adjunte la nómina.")
+        # Filtrar filas válidas de coordinadores
+        coords_validos = coords_editados.dropna(subset=["Nombre Académico/a", "Institución"])
+        coords_validos = coords_validos[
+            (coords_validos["Nombre Académico/a"].astype(str).str.strip() != "") &
+            (coords_validos["Institución"].astype(str).str.strip() != "")
+        ]
+
+        if not all([nombre_curso, email_contacto, archivo_est]) or len(coords_validos) == 0:
+            st.error("⚠️ Por favor complete los datos del curso, al menos un académico coordinador (nombre e institución) y adjunte la nómina.")
         else:
             try:
+                lista_coords = [
+                    f"{str(r['Nombre Académico/a']).strip()} ({str(r['Institución']).strip()})"
+                    for _, r in coords_validos.iterrows()
+                ]
+                texto_coordinadores = formatear_lista_coordinadores(lista_coords)
+
                 df_est = cargar_excel_estudiantes(archivo_est)
-                # Normalizar nombre de columna Institución con o sin tilde
                 df_est = df_est.rename(columns={"Institución": "Institucion"})
                 columnas_req = {"Nombre", "Carrera", "Institucion"}
 
@@ -322,9 +344,9 @@ with tab_academico:
                             fecha_envio = obtener_fecha_chile()
 
                             ws_sol.append_row([
-                                id_sol, fecha_envio, email_contacto.strip(), coord_uct.strip(),
-                                coord_socio.strip(), inst_socia.strip(), nombre_curso.strip(),
-                                int(horas), semestre, int(anio), "Pendiente", "", ""
+                                id_sol, fecha_envio, email_contacto.strip(), texto_coordinadores,
+                                nombre_curso.strip(), int(horas), semestre, int(anio),
+                                "Pendiente", "", ""
                             ])
 
                             filas_estudiantes = [
@@ -342,6 +364,11 @@ with tab_academico:
 # ------------------------------------------
 with tab_admin:
     st.subheader("Panel de Revisión y Emisión Condicional")
+
+    if "admin_password" not in st.secrets:
+        st.warning("⚠️ Falta configurar `admin_password` en Streamlit Cloud -> Settings -> Secrets.")
+        st.stop()
+
     clave = st.text_input("Ingrese contraseña de Administrador:", type="password")
 
     if clave == st.secrets["admin_password"]:
@@ -354,7 +381,6 @@ with tab_admin:
 
         ancho_p, alto_p = plantilla.size
 
-        # Configuración de Autoridad Firmante y Coordenadas
         with st.expander("⚙️ Configuración de Autoridad Firmante y Diseño del Diploma", expanded=False):
             c_dir1, c_dir2 = st.columns(2)
             with c_dir1:
@@ -378,7 +404,6 @@ with tab_admin:
                 "size_fecha": g3.number_input("Tamaño Fecha", 14, 80, 26, 2),
             }
 
-        # Cargar solicitudes desde Google Sheets
         sheet = conectar_gsheets()
         ws_sol, ws_est = inicializar_hojas(sheet)
         df_solicitudes = pd.DataFrame(ws_sol.get_all_records())
@@ -388,10 +413,7 @@ with tab_admin:
             st.info("No hay solicitudes registradas aún.")
         else:
             filtro_estado = st.radio("Filtrar solicitudes:", ["Pendiente", "Aprobado", "Todas"], horizontal=True)
-            if filtro_estado != "Todas":
-                df_mostrar = df_solicitudes[df_solicitudes["Estado"] == filtro_estado]
-            else:
-                df_mostrar = df_solicitudes
+            df_mostrar = df_solicitudes if filtro_estado == "Todas" else df_solicitudes[df_solicitudes["Estado"] == filtro_estado]
 
             st.dataframe(df_mostrar, use_container_width=True)
 
@@ -403,14 +425,12 @@ with tab_admin:
                 st.markdown("---")
                 st.markdown(f"### 📋 Revisión de Solicitud: `{id_seleccionado}`")
                 st.write(f"**Curso:** {datos_curso['Nombre_Curso']} | **Horas:** {datos_curso['Horas']} | **Periodo:** {datos_curso['Semestre']} {datos_curso['Anio']}")
-                st.write(f"**Coordinadores:** {datos_curso['Coord_UCT']} (UCT) & {datos_curso['Coord_Socio']} ({datos_curso['Inst_Socia']})")
+                st.write(f"**Coordinadores:** {datos_curso['Coordinadores']}")
                 st.write(f"**Correo de envío:** {datos_curso['Email_Contacto']}")
 
-                # Editor interactivo por si necesitas corregir alguna tilde o mayúscula antes de emitir
                 st.markdown("**Nómina de Estudiantes (editable antes de aprobar):**")
                 est_editados = st.data_editor(est_solicitud[["Nombre", "Carrera", "Institucion"]], num_rows="dynamic", use_container_width=True)
 
-                # Vista previa en vivo del primer estudiante
                 if not est_editados.empty:
                     st.markdown("### 👀 Vista Previa del Certificado (Primer estudiante)")
                     preview = construir_diploma(
@@ -444,7 +464,6 @@ with tab_admin:
                                         diploma.save(buf_pdf, format="PDF", resolution=300.0)
                                         zf.writestr(f"Certificado_{str(fila_est['Nombre']).strip()}.pdf", buf_pdf.getvalue())
 
-                                # 1. Enviar correo automático
                                 enviar_zip_por_correo(
                                     destinatario=datos_curso["Email_Contacto"],
                                     datos_curso=datos_curso,
@@ -452,17 +471,15 @@ with tab_admin:
                                     total_est=len(est_editados)
                                 )
 
-                                # 2. Actualizar estado en Google Sheets
                                 celda = ws_sol.find(id_seleccionado)
-                                ws_sol.update_cell(celda.row, 11, "Aprobado")
-                                ws_sol.update_cell(celda.row, 12, obtener_fecha_chile())
-                                ws_sol.update_cell(celda.row, 13, nombre_director)
+                                ws_sol.update_cell(celda.row, 9, "Aprobado")
+                                ws_sol.update_cell(celda.row, 10, obtener_fecha_chile())
+                                ws_sol.update_cell(celda.row, 11, nombre_director)
 
                             st.balloons()
                             st.success(f"🎉 ¡Certificados aprobados y enviados automáticamente a {datos_curso['Email_Contacto']}!")
 
                     with col_btn2:
-                        # Botón de respaldo por si también quieres descargar el ZIP tú mismo
                         if st.button("⬇️ Generar solo copia de respaldo (.zip)"):
                             buffer_zip_local = io.BytesIO()
                             with zipfile.ZipFile(buffer_zip_local, "w") as zf:
