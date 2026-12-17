@@ -21,7 +21,7 @@ import uuid
 st.set_page_config(page_title="Plataforma Certificados COIL-UCT", layout="wide")
 
 try:
-    st.image("banner.png", use_container_width=True)
+    st.image("Banner_COIL_UCT_corregido.webp", use_container_width=True)
 except FileNotFoundError:
     pass
 
