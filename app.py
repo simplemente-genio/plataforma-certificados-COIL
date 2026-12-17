@@ -300,15 +300,6 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
     gap_vertical = max(40, cfg["y_cuerpo"] - cfg["y_nombre"])
     y_autoridad = cfg["y_nombre"] - gap_vertical
 
-    # 1. Título CONSTANCIA
-    draw.text(
-        (ancho_img / 2, y_autoridad - 90),
-        "CONSTANCIA",
-        fill="#0070C0",
-        anchor="mm",
-        font=f_titulo
-    )
-
     # 2. Encabezado de autoridad
     linea_autoridad = f"{nombre_director}, Director de Relaciones Internacionales, deja constancia que:"
     draw.text(
@@ -592,8 +583,8 @@ with tab_admin:
                 "y_cuerpo": g3.number_input("Eje Y Inicio Párrafo", 0, alto_p, int(alto_p * 0.49), 10),
                 "size_cuerpo": g4.number_input("Tamaño Párrafo", 15, 120, 54, 2),
                 "margen_x": g1.number_input("Margen Lateral (X)", 50, 1000, 220, 10),
-                "y_cierre": g2.number_input("Eje Y Frase Cierre", 0, alto_p, 1700, 10),
-                "y_firma_img": g3.number_input("Eje Y Imagen Firma", 0, alto_p, 2000, 10),
+                "y_cierre": g2.number_input("Eje Y Frase Cierre", 0, alto_p, 1750, 10),
+                "y_firma_img": g3.number_input("Eje Y Imagen Firma", 0, alto_p, 1930, 10),
                 "ancho_firma": g4.number_input("Ancho Imagen Firma", 100, 1000, 320, 10),
                 "y_firma_nombre": g1.number_input("Eje Y Texto Director", 0, alto_p, 2180, 10),
                 "size_firma_txt": g2.number_input("Tamaño Texto Director", 14, 80, 34, 2),
