@@ -156,7 +156,13 @@ def cargar_plantilla_base():
         except FileNotFoundError:
             continue
     return None
-
+def cargar_fuente(nombre_archivo, tamano):
+    candidatos = [nombre_archivo, nombre_archivo.lower(), nombre_archivo.upper()]
+    for ruta in candidatos:
+        if os.path.exists(ruta):
+            return ImageFont.truetype(ruta, tamano)
+    return ImageFont.load_default(size=tamano)
+    
 def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_director, cfg):
     cert = plantilla.copy()
     draw = ImageDraw.Draw(cert)
