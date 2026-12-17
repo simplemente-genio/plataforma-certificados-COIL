@@ -14,16 +14,16 @@ from email import encoders
 import io
 import zipfile
 import uuid
+import os
+import re
 
 # ==========================================
 # 1. CONFIGURACIÓN INICIAL Y CONEXIONES
 # ==========================================
 st.set_page_config(page_title="Plataforma Certificados COIL-UCT", layout="wide")
 
-try:
-    st.image("Banner_COIL_UCT_corregido.webp", use_container_width=True)
-except FileNotFoundError:
-    pass
+if os.path.exists("banner.png"):
+    st.image("banner.png", use_container_width=True)
 
 @st.cache_resource
 def conectar_gsheets():
@@ -42,9 +42,9 @@ def inicializar_hojas(sheet):
     ws_sol = sheet.worksheet("Solicitudes")
     if not ws_sol.row_values(1):
         ws_sol.append_row([
-            "ID_Solicitud", "Fecha_Envio", "Email_Contacto", "Coord_UCT",
-            "Coord_Socio", "Inst_Socia", "Nombre_Curso", "Horas",
-            "Semestre", "Anio", "Estado", "Fecha_Aprobacion", "Director_Firmante"
+            "ID_Solicitud", "Fecha_Envio", "Email_Contacto", "Coordinadores",
+            "Nombre_Curso", "Horas", "Semestre", "Anio",
+            "Estado", "Fecha_Aprobacion", "Director_Firmante"
         ])
     ws_est = sheet.worksheet("Estudiantes")
     if not ws_est.row_values(1):
@@ -77,7 +77,7 @@ def obtener_fecha_chile():
     return f"Temuco, {ahora.day} de {meses[ahora.month - 1]} de {ahora.year}"
 
 def formatear_lista_coordinadores(lista_str):
-    """Une 1, 2, 3 o más coordinadores con comas y 'y' antes del último."""
+    """Une 1, 2, 3 o más elementos con comas y 'y' antes del último."""
     items = [x.strip() for x in lista_str if x.strip()]
     if len(items) == 0:
         return ""
@@ -86,15 +86,31 @@ def formatear_lista_coordinadores(lista_str):
     if len(items) == 2:
         return f"{items[0]} y {items[1]}"
     return ", ".join(items[:-1]) + f" y {items[-1]}"
-    
+
+def parsear_coordinadores(texto_coords):
+    """Extrae lista de diccionarios [{'nombre': ..., 'institucion': ...}] desde 'Juan (UCT) y María (UNAM)'."""
+    partes = re.split(r',\s*|\s+y\s+', str(texto_coords))
+    coords = []
+    for p in partes:
+        p = p.strip()
+        m = re.match(r'^(.*?)\s*\(([^)]+)\)$', p)
+        if m:
+            coords.append({"nombre": m.group(1).strip(), "institucion": m.group(2).strip()})
+        elif p:
+            coords.append({"nombre": p, "institucion": "Universidad Católica de Temuco"})
+    return coords
+
+def cargar_fuente(nombre_archivo, tamano):
+    """Busca la fuente en mayúsculas o minúsculas; si no existe, usa fuente por defecto."""
+    for ruta in (nombre_archivo, nombre_archivo.lower(), nombre_archivo.upper()):
+        if os.path.exists(ruta):
+            return ImageFont.truetype(ruta, tamano)
+    return ImageFont.load_default(size=tamano)
+
 # ==========================================
 # 2. MOTOR DE RENDERIZADO JUSTIFICADO Y FIRMA
 # ==========================================
 def dibujar_parrafo_justificado(draw, segmentos, x_inicio, y_inicio, ancho_max, interlineado, fuente_reg, fuente_bold, color_texto="#222222"):
-    """
-    Dibuja un párrafo con alineación justificada mezclando texto normal y negrita.
-    segmentos = lista de tuplas (texto, es_negrita)
-    """
     palabras = []
     for texto, es_bold in segmentos:
         fuente = fuente_bold if es_bold else fuente_reg
@@ -144,7 +160,7 @@ def dibujar_parrafo_justificado(draw, segmentos, x_inicio, y_inicio, ancho_max, 
 
 def cargar_plantilla_base():
     for nombre in ["plantilla_base.png", "plantilla_base.jpg", "plantilla_base.pdf"]:
-        try:
+        if os.path.exists(nombre):
             if nombre.endswith(".pdf"):
                 pdf = pdfium.PdfDocument(nombre)
                 bitmap = pdf[0].render(scale=300/72)
@@ -153,27 +169,19 @@ def cargar_plantilla_base():
                 return img
             else:
                 return Image.open(nombre).convert("RGB")
-        except FileNotFoundError:
-            continue
     return None
-def cargar_fuente(nombre_archivo, tamano):
-    candidatos = [nombre_archivo, nombre_archivo.lower(), nombre_archivo.upper()]
-    for ruta in candidatos:
-        if os.path.exists(ruta):
-            return ImageFont.truetype(ruta, tamano)
-    return ImageFont.load_default(size=tamano)
-    
+
 def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_director, cfg):
     cert = plantilla.copy()
     draw = ImageDraw.Draw(cert)
     ancho_img, alto_img = cert.size
 
-    f_nombre = ImageFont.truetype("CALIBRIB.TTF", cfg["size_nombre"])
-    f_reg = ImageFont.truetype("CALIBRI.TTF", cfg["size_cuerpo"])
-    f_bold = ImageFont.truetype("CALIBRIB.TTF", cfg["size_cuerpo"])
-    f_dir = ImageFont.truetype("CALIBRIB.TTF", cfg["size_firma_txt"])
-    f_cargo = ImageFont.truetype("CALIBRI.TTF", cfg["size_firma_txt"] - 4)
-    f_fecha = ImageFont.truetype("CALIBRI.TTF", cfg["size_fecha"])
+    f_nombre = cargar_fuente("CALIBRIB.TTF", cfg["size_nombre"])
+    f_reg = cargar_fuente("CALIBRI.TTF", cfg["size_cuerpo"])
+    f_bold = cargar_fuente("CALIBRIB.TTF", cfg["size_cuerpo"])
+    f_dir = cargar_fuente("CALIBRIB.TTF", cfg["size_firma_txt"])
+    f_cargo = cargar_fuente("CALIBRI.TTF", max(10, cfg["size_firma_txt"] - 4))
+    f_fecha = cargar_fuente("CALIBRIB.TTF", cfg["size_fecha"])
 
     # 1. Nombre del Estudiante (Centrado)
     draw.text(
@@ -196,506 +204,4 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
         (f"{datos_curso['Semestre']} semestre de {datos_curso['Anio']}", True),
         (", con una duración total de ", False),
         (f"{datos_curso['Horas']} horas cronológicas", True),
-        (", bajo la coordinación académica de ", False),
-        (str(datos_curso["Coord_UCT"]).strip(), True),
-        (" (Universidad Católica de Temuco) y ", False),
-        (str(datos_curso["Coord_Socio"]).strip(), True),
-        (f" ({datos_curso['Inst_Socia']}).", True),
-    ]
-
-    dibujar_parrafo_justificado(
-        draw=draw,
-        segmentos=segmentos_cuerpo,
-        x_inicio=cfg["margen_x"],
-        y_inicio=cfg["y_cuerpo"],
-        ancho_max=ancho_img - (2 * cfg["margen_x"]),
-        interlineado=int(cfg["size_cuerpo"] * 1.45),
-        fuente_reg=f_reg,
-        fuente_bold=f_bold
-    )
-
-    # 3. Imagen de Firma desde GitHub + Nombre y Cargo del Director/a
-    try:
-        firma_img = Image.open("firma.png").convert("RGBA")
-        # Redimensionar proporcionalmente al ancho configurado
-        ratio = cfg["ancho_firma"] / firma_img.width
-        nuevo_alto = int(firma_img.height * ratio)
-        firma_img = firma_img.resize((cfg["ancho_firma"], nuevo_alto), Image.Resampling.LANCZOS)
-        pos_x_firma = int((ancho_img - cfg["ancho_firma"]) / 2)
-        cert.paste(firma_img, (pos_x_firma, cfg["y_firma_img"]), firma_img)
-    except FileNotFoundError:
-        pass
-
-    draw.text((ancho_img / 2, cfg["y_firma_nombre"]), nombre_director, fill="#111111", anchor="mm", font=f_dir)
-    draw.text((ancho_img / 2, cfg["y_firma_nombre"] + cfg["size_firma_txt"] + 6), cargo_director, fill="#333333", anchor="mm", font=f_cargo)
-
-    # 4. Fecha esquina inferior derecha
-    draw.text(
-        (ancho_img - cfg["margen_x"], alto_img - cfg["margen_y_fecha"]),
-        obtener_fecha_chile(),
-        fill="#333333",
-        anchor="rm",
-        font=f_fecha
-    )
-
-    return cert
-
-import re
-
-def parsear_coordinadores(texto_coords):
-    """Extrae lista de diccionarios [{'nombre': ..., 'institucion': ...}] desde 'Juan (UCT) y María (UNAM)'."""
-    partes = re.split(r',\s*|\s+y\s+', str(texto_coords))
-    coords = []
-    for p in partes:
-        p = p.strip()
-        m = re.match(r'^(.*?)\s*\(([^)]+)\)$', p)
-        if m:
-            coords.append({"nombre": m.group(1).strip(), "institucion": m.group(2).strip()})
-        elif p:
-            coords.append({"nombre": p, "institucion": "Universidad Católica de Temuco"})
-    return coords
-
-def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituciones, nombre_director, cargo_director, cfg, trato="el/la académico/a"):
-    cert = plantilla.copy()
-    draw = ImageDraw.Draw(cert)
-    ancho_img, alto_img = cert.size
-
-    f_titulo = ImageFont.truetype("CALIBRIB.TTF", cfg["size_nombre"] - 8)
-    f_nombre = ImageFont.truetype("CALIBRIB.TTF", cfg["size_nombre"])
-    f_reg = ImageFont.truetype("CALIBRI.TTF", cfg["size_cuerpo"])
-    f_bold = ImageFont.truetype("CALIBRIB.TTF", cfg["size_cuerpo"])
-    f_cierre = ImageFont.truetype("CALIBRIB.TTF", cfg["size_cuerpo"] - 2)
-    f_dir = ImageFont.truetype("CALIBRIB.TTF", cfg["size_firma_txt"])
-    f_cargo = ImageFont.truetype("CALIBRI.TTF", cfg["size_firma_txt"] - 4)
-    f_fecha = ImageFont.truetype("CALIBRI.TTF", cfg["size_fecha"])
-
-    # 1. Título CONSTANCIA
-    draw.text(
-        (ancho_img / 2, cfg["y_nombre"] - 140),
-        "CONSTANCIA",
-        fill="#0070C0",
-        anchor="mm",
-        font=f_titulo
-    )
-
-    # 2. Encabezado de autoridad
-    linea_autoridad = f"{nombre_director}, director de Relaciones Internacionales, deja constancia que:"
-    draw.text(
-        (ancho_img / 2, cfg["y_nombre"] - 75),
-        linea_autoridad,
-        fill="#333333",
-        anchor="mm",
-        font=f_reg
-    )
-
-    # 3. Nombre del Académico (Centrado, Azul)
-    draw.text(
-        (ancho_img / 2, cfg["y_nombre"]),
-        str(coord["nombre"]).strip(),
-        fill="#0070C0",
-        anchor="mm",
-        font=f_nombre
-    )
-
-    # 4. Párrafo 1 (Justificado)
-    sem_txt = str(datos_curso["Semestre"]).lower()
-    seg_p1 = [
-        ("Académico/a de ", False),
-        (str(coord["institucion"]).strip(), False),
-        (", participó exitosamente en calidad de ", False),
-        ("docente coordinador", True),
-        (" en el curso COIL ", False),
-        (f"{datos_curso['Nombre_Curso']}", True),
-        (f", desarrollado durante el {sem_txt} semestre de {datos_curso['Anio']}.", False),
-    ]
-    y_fin_p1 = dibujar_parrafo_justificado(
-        draw=draw,
-        segmentos=seg_p1,
-        x_inicio=cfg["margen_x"],
-        y_inicio=cfg["y_cuerpo"],
-        ancho_max=ancho_img - (2 * cfg["margen_x"]),
-        interlineado=int(cfg["size_cuerpo"] * 1.45),
-        fuente_reg=f_reg,
-        fuente_bold=f_bold
-    )
-
-    # 5. Párrafo 2 (Justificado)
-    inst_unidas = formatear_lista_coordinadores(todas_instituciones)
-    seg_p2 = [
-        ("Esta experiencia de aprendizaje colaborativo internacional (Collaborative Online International Learning – COIL) fue ejecutada conjuntamente entre ", False),
-        (f"{inst_unidas}", False),
-        (", promoviendo el intercambio académico e intercultural entre estudiantes de ambas instituciones, y contempló una dedicación total de ", False),
-        (f"{datos_curso['Horas']} horas cronológicas.", False),
-    ]
-    y_fin_p2 = dibujar_parrafo_justificado(
-        draw=draw,
-        segmentos=seg_p2,
-        x_inicio=cfg["margen_x"],
-        y_inicio=y_fin_p1 + 25,
-        ancho_max=ancho_img - (2 * cfg["margen_x"]),
-        interlineado=int(cfg["size_cuerpo"] * 1.45),
-        fuente_reg=f_reg,
-        fuente_bold=f_bold
-    )
-
-    # 6. Frase de cierre en azul
-    draw.text(
-        (ancho_img / 2, y_fin_p2 + 45),
-        f"Se extiende la presente constancia para los fines que {trato} estime convenientes.",
-        fill="#0070C0",
-        anchor="mm",
-        font=f_cierre
-    )
-
-    # 7. Firma y cargo
-    if os.path.exists("firma.png"):
-        firma_img = Image.open("firma.png").convert("RGBA")
-        ratio = cfg["ancho_firma"] / firma_img.width
-        nuevo_alto = int(firma_img.height * ratio)
-        firma_img = firma_img.resize((cfg["ancho_firma"], nuevo_alto), Image.Resampling.LANCZOS)
-        pos_x_firma = int((ancho_img - cfg["ancho_firma"]) / 2)
-        cert.paste(firma_img, (pos_x_firma, cfg["y_firma_img"]), firma_img)
-
-    draw.text((ancho_img / 2, cfg["y_firma_nombre"]), nombre_director, fill="#111111", anchor="mm", font=f_dir)
-    draw.text((ancho_img / 2, cfg["y_firma_nombre"] + cfg["size_firma_txt"] + 6), cargo_director, fill="#333333", anchor="mm", font=f_cargo)
-
-    # 8. Fecha
-    draw.text(
-        (ancho_img - cfg["margen_x"], alto_img - cfg["margen_y_fecha"]),
-        obtener_fecha_chile(),
-        fill="#333333",
-        anchor="rm",
-        font=f_fecha
-    )
-
-    return cert
-
-# ==========================================
-# 3. ENVÍO DE CORREO ELECTRÓNICO
-# ==========================================
-def enviar_zip_por_correo(destinatario, datos_curso, buffer_zip, total_est):
-    remitente = st.secrets["email"]["sender"]
-    password = st.secrets["email"]["password"]
-    smtp_server = st.secrets["email"]["smtp_server"]
-    smtp_port = st.secrets["email"]["smtp_port"]
-
-    msg = MIMEMultipart()
-    msg["From"] = remitente
-    msg["To"] = destinatario
-    msg["Subject"] = f"Certificados Aprobados COIL-UCT | {datos_curso['Nombre_Curso']}"
-
-    cuerpo_mail = f"""Estimado/a Coordinador/a Académico/a,
-
-Su solicitud de certificación para el curso COIL "{datos_curso['Nombre_Curso']}" ({datos_curso['Semestre']} semestre {datos_curso['Anio']}) ha sido revisada y aprobada por la administración de Relaciones Internacionales UCT.
-
-Adjunto encontrará el archivo comprimido (.zip) con los {total_est} certificados emitidos en formato PDF.
-
-Saludos cordiales,
-Equipo COIL - Universidad Católica de Temuco
-"""
-    msg.attach(MIMEText(cuerpo_mail, "plain", "utf-8"))
-
-    parte = MIMEBase("application", "zip")
-    parte.set_payload(buffer_zip.getvalue())
-    encoders.encode_base64(parte)
-    nombre_archivo = f"Certificados_COIL_{datos_curso['ID_Solicitud']}.zip"
-    parte.add_header("Content-Disposition", f'attachment; filename="{nombre_archivo}"')
-    msg.attach(parte)
-
-    with smtplib.SMTP(smtp_server, smtp_port) as server:
-        server.starttls()
-        server.login(remitente, password)
-        server.send_message(msg)
-
-# ==========================================
-# 4. INTERFAZ PRINCIPAL (2 PESTAÑAS)
-# ==========================================
-st.title("🎓 Sistema de Gestión y Certificación COIL-UCT")
-
-tab_academico, tab_admin = st.tabs(["📝 Portal Académicos (Solicitud)", "🔐 Panel Administrador (Revisión y Emisión)"])
-
-# ------------------------------------------
-# PESTAÑA 1: PORTAL DE ACADÉMICOS
-# ------------------------------------------
-with tab_academico:
-    st.subheader("Solicitud de Emisión de Certificados COIL")
-    st.write("Complete los datos del curso y adjunte la nómina de estudiantes aprobados. Una vez validada por la administración, recibirá los certificados en su correo electrónico.")
-
-    # Inicializar contador de académicos en la sesión (parte con 2)
-    if "num_coords" not in st.session_state:
-        st.session_state.num_coords = 2
-
-    col1, col2 = st.columns(2)
-    with col1:
-        nombre_curso = st.text_input("Nombre del Curso COIL *")
-        email_contacto = st.text_input("Correo electrónico donde recibirá los certificados *")
-    with col2:
-        c_sem, c_anio, c_hrs = st.columns(3)
-        with c_sem:
-            semestre = st.selectbox("Semestre *", ["Primer", "Segundo"])
-        with c_anio:
-            anio = st.number_input("Año *", min_value=2024, max_value=2035, value=2026, step=1)
-        with c_hrs:
-            horas = st.number_input("Horas cronológicas *", min_value=1, max_value=500, value=16, step=1)
-
-    st.markdown("---")
-    st.markdown("**Académicos/as Coordinadores/as del Curso COIL ***")
-
-    lista_coords_input = []
-    for i in range(st.session_state.num_coords):
-        c_nom, c_inst = st.columns(2)
-        with c_nom:
-            nom = st.text_input(
-                f"Nombre Académico/a {i+1}",
-                placeholder="Ej: Dr. Juan Pérez",
-                key=f"coord_nom_{i}"
-            )
-        with c_inst:
-            inst_default = "Universidad Católica de Temuco" if i == 0 else ""
-            inst = st.text_input(
-                f"Institución {i+1}",
-                value=inst_default,
-                placeholder="Ej: Universidad Nacional Autónoma de México",
-                key=f"coord_inst_{i}"
-            )
-        if nom.strip() and inst.strip():
-            lista_coords_input.append(f"{nom.strip()} ({inst.strip()})")
-
-    col_add, col_rem, _ = st.columns([1.2, 1.2, 3])
-    with col_add:
-        if st.button("➕ Agregar otro académico"):
-            st.session_state.num_coords += 1
-            st.rerun()
-    with col_rem:
-        if st.session_state.num_coords > 1:
-            if st.button("➖ Quitar último"):
-                st.session_state.num_coords -= 1
-                st.rerun()
-
-    st.markdown("---")
-    st.markdown("**Nómina de Estudiantes Aprobados**")
-    st.caption("El archivo Excel (.xlsx) o CSV debe contener exactamente las columnas: `Nombre`, `Carrera` e `Institución` (o `Institucion`).")
-    archivo_est = st.file_uploader("Subir base de datos de estudiantes *", type=["xlsx", "csv"])
-
-    if st.button("📤 Enviar Solicitud a Revisión", type="primary"):
-        if not all([nombre_curso, email_contacto, archivo_est]) or len(lista_coords_input) == 0:
-            st.error("⚠️ Por favor complete los datos del curso, al menos un académico coordinador (nombre e institución) y adjunte la nómina.")
-        else:
-            try:
-                texto_coordinadores = formatear_lista_coordinadores(lista_coords_input)
-
-                df_est = cargar_excel_estudiantes(archivo_est)
-                df_est = df_est.rename(columns={"Institución": "Institucion"})
-                columnas_req = {"Nombre", "Carrera", "Institucion"}
-
-                if not columnas_req.issubset(set(df_est.columns)):
-                    st.error(f"⚠️ La planilla debe tener las columnas: `Nombre`, `Carrera` e `Institución`. Columnas detectadas: {list(df_est.columns)}")
-                else:
-                    df_est = df_est.dropna(subset=["Nombre", "Carrera", "Institucion"]).reset_index(drop=True)
-                    if len(df_est) == 0:
-                        st.error("⚠️ La planilla no contiene filas válidas.")
-                    else:
-                        with st.spinner("Registrando solicitud en la base de datos institucional..."):
-                            sheet = conectar_gsheets()
-                            ws_sol, ws_est = inicializar_hojas(sheet)
-
-                            id_sol = f"COIL-{datetime.now().strftime('%Y%m%d')}-{str(uuid.uuid4())[:5].upper()}"
-                            fecha_envio = obtener_fecha_chile()
-
-                            ws_sol.append_row([
-                                id_sol, fecha_envio, email_contacto.strip(), texto_coordinadores,
-                                nombre_curso.strip(), int(horas), semestre, int(anio),
-                                "Pendiente", "", ""
-                            ])
-
-                            filas_estudiantes = [
-                                [id_sol, str(r["Nombre"]).strip(), str(r["Carrera"]).strip(), str(r["Institucion"]).strip()]
-                                for _, r in df_est.iterrows()
-                            ]
-                            ws_est.append_rows(filas_estudiantes)
-
-                        st.success(f"✅ ¡Solicitud **{id_sol}** enviada exitosamente con **{len(df_est)}** estudiantes! Queda en espera de aprobación por el administrador.")
-            except Exception as e:
-                st.error(f"⚠️ Ocurrió un error al procesar la solicitud: {e}")# ------------------------------------------
-# PESTAÑA 2: PANEL ADMINISTRADOR (MOISÉS)
-# ------------------------------------------
-with tab_admin:
-    st.subheader("Panel de Revisión y Emisión Condicional")
-    clave = st.text_input("Ingrese contraseña de Administrador:", type="password")
-
-    if clave == st.secrets["admin_password"]:
-        st.success("🔓 Sesión de Administrador activa")
-
-        plantilla = cargar_plantilla_base()
-        if plantilla is None:
-            st.error("⚠️ No se encontró `plantilla_base.png` (ni `.pdf`/`.jpg`) en GitHub. Súbela al repositorio para continuar.")
-            st.stop()
-
-        ancho_p, alto_p = plantilla.size
-
-        # Configuración de Autoridad Firmante y Coordenadas
-        with st.expander("⚙️ Configuración de Autoridad Firmante y Diseño del Diploma", expanded=False):
-            c_dir1, c_dir2 = st.columns(2)
-            with c_dir1:
-                nombre_director = st.text_input("Nombre Director/a Firmante (Confirmar antes de emitir):", value="Nombre Director/a")
-            with c_dir2:
-                cargo_director = st.text_input("Cargo Institucional:", value="Director/a de Relaciones Internacionales\nUniversidad Católica de Temuco")
-
-            st.markdown("**Coordenadas y Tamaños (en píxeles)**")
-            g1, g2, g3, g4 = st.columns(4)
-            cfg_diseno = {
-                "y_nombre": g1.number_input("Eje Y Nombre", 0, alto_p, int(alto_p * 0.42), 10),
-                "size_nombre": g2.number_input("Tamaño Nombre", 20, 200, 68, 2),
-                "y_cuerpo": g3.number_input("Eje Y Inicio Párrafo", 0, alto_p, int(alto_p * 0.49), 10),
-                "size_cuerpo": g4.number_input("Tamaño Párrafo", 15, 100, 34, 2),
-                "margen_x": g1.number_input("Margen Lateral (X)", 50, 1000, 220, 10),
-                "y_firma_img": g2.number_input("Eje Y Imagen Firma", 0, alto_p, int(alto_p * 0.72), 10),
-                "ancho_firma": g3.number_input("Ancho Imagen Firma", 100, 1000, 320, 10),
-                "y_firma_nombre": g4.number_input("Eje Y Texto Director", 0, alto_p, int(alto_p * 0.83), 10),
-                "size_firma_txt": g1.number_input("Tamaño Texto Director", 14, 80, 28, 2),
-                "margen_y_fecha": g2.number_input("Distancia Inferior Fecha", 30, 500, 110, 10),
-                "size_fecha": g3.number_input("Tamaño Fecha", 14, 80, 26, 2),
-            }
-
-        # Cargar solicitudes desde Google Sheets
-        sheet = conectar_gsheets()
-        ws_sol, ws_est = inicializar_hojas(sheet)
-        df_solicitudes = pd.DataFrame(ws_sol.get_all_records())
-        df_estudiantes_all = pd.DataFrame(ws_est.get_all_records())
-
-        if df_solicitudes.empty:
-            st.info("No hay solicitudes registradas aún.")
-        else:
-            filtro_estado = st.radio("Filtrar solicitudes:", ["Pendiente", "Aprobado", "Todas"], horizontal=True)
-            if filtro_estado != "Todas":
-                df_mostrar = df_solicitudes[df_solicitudes["Estado"] == filtro_estado]
-            else:
-                df_mostrar = df_solicitudes
-
-            st.dataframe(df_mostrar, use_container_width=True)
-
-            if not df_mostrar.empty:
-                id_seleccionado = st.selectbox("Seleccione una Solicitud para revisar:", df_mostrar["ID_Solicitud"].tolist())
-                datos_curso = df_solicitudes[df_solicitudes["ID_Solicitud"] == id_seleccionado].iloc[0].to_dict()
-                est_solicitud = df_estudiantes_all[df_estudiantes_all["ID_Solicitud"] == id_seleccionado].reset_index(drop=True)
-
-                st.markdown("---")
-                st.markdown(f"### 📋 Revisión de Solicitud: `{id_seleccionado}`")
-                st.write(f"**Curso:** {datos_curso['Nombre_Curso']} | **Horas:** {datos_curso['Horas']} | **Periodo:** {datos_curso['Semestre']} {datos_curso['Anio']}")
-                st.write(f"**Coordinadores:** {datos_curso['Coord_UCT']} (UCT) & {datos_curso['Coord_Socio']} ({datos_curso['Inst_Socia']})")
-                st.write(f"**Correo de envío:** {datos_curso['Email_Contacto']}")
-
-                # Editor interactivo por si necesitas corregir alguna tilde o mayúscula antes de emitir
-                st.markdown("**Nómina de Estudiantes (editable antes de aprobar):**")
-                est_editados = st.data_editor(est_solicitud[["Nombre", "Carrera", "Institucion"]], num_rows="dynamic", use_container_width=True)
-
-                # Vista previa en vivo del primer estudiante
-                if not est_editados.empty:
-                    st.markdown("### 👀 Vista Previa del Certificado (Primer estudiante)")
-                    preview = construir_diploma(
-                        plantilla=plantilla,
-                        datos_curso=datos_curso,
-                        est=est_editados.iloc[0],
-                        nombre_director=nombre_director,
-                        cargo_director=cargo_director,
-                        cfg=cfg_diseno
-                    )
-                    st.image(preview, use_container_width=True)
-
-                incluir_academicos = st.checkbox("👨‍🏫 Incluir Constancias de Académicos Coordinadores (en carpeta `Academicos/` dentro del ZIP)", value=True)
-                coords_lista = parsear_coordinadores(datos_curso["Coordinadores"])
-                insts_unicas = list(dict.fromkeys([c["institucion"] for c in coords_lista]))
-
-                if incluir_academicos and coords_lista:
-                    with st.expander("👀 Vista Previa Constancia Académico (Primer coordinador)", expanded=False):
-                        preview_acad = construir_constancia_academico(
-                            plantilla=plantilla,
-                            datos_curso=datos_curso,
-                            coord=coords_lista[0],
-                            todas_instituciones=insts_unicas,
-                            nombre_director=nombre_director,
-                            cargo_director=cargo_director,
-                            cfg=cfg_diseno
-                        )
-                        st.image(preview_acad, use_container_width=True)
-
-                st.markdown("---")
-                col_btn1, col_btn2 = st.columns(2)
-
-                with col_btn1:
-                    if st.button("✅ APROBAR, GENERAR Y ENVIAR POR CORREO", type="primary"):
-                        with st.spinner("Generando certificados PDF (Estudiantes y Académicos) y enviando correo..."):
-                            buffer_zip = io.BytesIO()
-                            with zipfile.ZipFile(buffer_zip, "w") as zf:
-                                # Carpeta Estudiantes/
-                                for _, fila_est in est_editados.iterrows():
-                                    diploma = construir_diploma(
-                                        plantilla=plantilla,
-                                        datos_curso=datos_curso,
-                                        est=fila_est,
-                                        nombre_director=nombre_director,
-                                        cargo_director=cargo_director,
-                                        cfg=cfg_diseno
-                                    )
-                                    buf_pdf = io.BytesIO()
-                                    diploma.save(buf_pdf, format="PDF", resolution=300.0)
-                                    zf.writestr(f"Estudiantes/Certificado_{str(fila_est['Nombre']).strip()}.pdf", buf_pdf.getvalue())
-
-                                # Carpeta Academicos/
-                                if incluir_academicos:
-                                    for c in coords_lista:
-                                        const = construir_constancia_academico(
-                                            plantilla=plantilla,
-                                            datos_curso=datos_curso,
-                                            coord=c,
-                                            todas_instituciones=insts_unicas,
-                                            nombre_director=nombre_director,
-                                            cargo_director=cargo_director,
-                                            cfg=cfg_diseno
-                                        )
-                                        buf_pdf_a = io.BytesIO()
-                                        const.save(buf_pdf_a, format="PDF", resolution=300.0)
-                                        zf.writestr(f"Academicos/Constancia_{c['nombre']}.pdf", buf_pdf_a.getvalue())
-
-                            enviar_zip_por_correo(
-                                destinatario=datos_curso["Email_Contacto"],
-                                datos_curso=datos_curso,
-                                buffer_zip=buffer_zip,
-                                total_est=len(est_editados)
-                            )
-
-                            celda = ws_sol.find(id_seleccionado)
-                            ws_sol.update_cell(celda.row, 9, "Aprobado")
-                            ws_sol.update_cell(celda.row, 10, obtener_fecha_chile())
-                            ws_sol.update_cell(celda.row, 11, nombre_director)
-
-                        st.balloons()
-                        st.success(f"🎉 ¡Certificados aprobados y enviados automáticamente a {datos_curso['Email_Contacto']}!")
-
-                with col_btn2:
-                    if st.button("⬇️ Generar solo copia de respaldo (.zip)"):
-                        buffer_zip_local = io.BytesIO()
-                        with zipfile.ZipFile(buffer_zip_local, "w") as zf:
-                            for _, fila_est in est_editados.iterrows():
-                                diploma = construir_diploma(plantilla, datos_curso, fila_est, nombre_director, cargo_director, cfg_diseno)
-                                buf_pdf = io.BytesIO()
-                                diploma.save(buf_pdf, format="PDF", resolution=300.0)
-                                zf.writestr(f"Estudiantes/Certificado_{str(fila_est['Nombre']).strip()}.pdf", buf_pdf.getvalue())
-                            if incluir_academicos:
-                                for c in coords_lista:
-                                    const = construir_constancia_academico(plantilla, datos_curso, c, insts_unicas, nombre_director, cargo_director, cfg_diseno)
-                                    buf_pdf_a = io.BytesIO()
-                                    const.save(buf_pdf_a, format="PDF", resolution=300.0)
-                                    zf.writestr(f"Academicos/Constancia_{c['nombre']}.pdf", buf_pdf_a.getvalue())
-
-                        st.download_button(
-                            label="Descargar ZIP de respaldo",
-                            data=buffer_zip_local.getvalue(),
-                            file_name=f"Respaldo_{id_seleccionado}.zip",
-                            mime="application/zip"
-                        )
-    elif clave != "":
-        st.error("❌ Contraseña incorrecta.")
-
-st.markdown("---")
-st.markdown("<p style='text-align: center; color: gray;'>Sistema Autónomo de Certificación COIL - UCT<br>Temuco, 2026 | <b>Desarrollado por Moisés Morales</b></p>", unsafe_allow_html=True)
+        (", bajo
