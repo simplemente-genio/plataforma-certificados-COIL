@@ -16,6 +16,7 @@ import zipfile
 import uuid
 import os
 import re
+import unicodedata
 
 # ==========================================
 # 1. CONFIGURACIÓN INICIAL Y CONEXIONES
@@ -43,8 +44,6 @@ def inicializar_hojas(_sheet):
     ws_sol = _sheet.worksheet("Solicitudes")
     ws_est = _sheet.worksheet("Estudiantes")
     return ws_sol, ws_est
-
-import unicodedata
 
 def normalizar_texto_col(texto):
     t = str(texto).strip().lower()
@@ -103,7 +102,7 @@ def cargar_excel_estudiantes(archivo, invertir_apellidos=False):
             df[col] = df[col].astype(str).str.strip()
 
     return df
-    
+
 def obtener_fecha_chile():
     meses = [
         "enero", "febrero", "marzo", "abril", "mayo", "junio",
@@ -283,74 +282,21 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
         (f"{datos_curso['Coordinadores']}.", True),
     ]
 
-    def dibujar_parrafo_justificado(draw, segmentos, x_inicio, y_inicio, ancho_max, interlineado, fuente_reg, fuente_bold, color_texto="#222222"):
-    # Guardamos cada palabra como una lista de "trozos" [(texto, fuente), ...]
-    # para que una coma después de un texto en negrita quede pegada sin espacio.
-    tokens = []
-    puntuacion = {",", ".", ";", ":", ")", "»"}
+    y_fin_cuerpo = dibujar_parrafo_justificado(
+        draw=draw,
+        segmentos=segmentos_cuerpo,
+        x_inicio=cfg["margen_x"],
+        y_inicio=cfg["y_cuerpo"],
+        ancho_max=ancho_img - (2 * cfg["margen_x"]),
+        interlineado=int(cfg["size_cuerpo"] * 1.45),
+        fuente_reg=f_reg,
+        fuente_bold=f_bold
+    )
 
-    for texto, es_bold in segmentos:
-        fuente = fuente_bold if es_bold else fuente_reg
-        for p in texto.split(" "):
-            if p == "":
-                continue
-            # Si empieza con signo de puntuación, se pega al token anterior
-            if tokens and p[0] in puntuacion:
-                tokens[-1].append((p, fuente))
-            else:
-                tokens.append([(p, fuente)])
-
-    # Calcular ancho de cada token completo
-    palabras = []
-    for trozos in tokens:
-        w_total = sum(f.getlength(t) for t, f in trozos)
-        palabras.append((trozos, w_total))
-
-    lineas = []
-    linea_actual = []
-    ancho_actual = 0
-    ancho_espacio = fuente_reg.getlength(" ")
-
-    for trozos, w_palabra in palabras:
-        if not linea_actual:
-            linea_actual.append((trozos, w_palabra))
-            ancho_actual = w_palabra
-        elif ancho_actual + ancho_espacio + w_palabra <= ancho_max:
-            linea_actual.append((trozos, w_palabra))
-            ancho_actual += ancho_espacio + w_palabra
-        else:
-            lineas.append(linea_actual)
-            linea_actual = [(trozos, w_palabra)]
-            ancho_actual = w_palabra
-    if linea_actual:
-        lineas.append(linea_actual)
-
-    y_cursor = y_inicio
-    for idx, linea in enumerate(lineas):
-        es_ultima_linea = (idx == len(lineas) - 1)
-        total_ancho_palabras = sum(item[1] for item in linea)
-        num_espacios = len(linea) - 1
-
-        if es_ultima_linea or num_espacios == 0:
-            espacio = ancho_espacio
-        else:
-            espacio = (ancho_max - total_ancho_palabras) / num_espacios
-
-        x_cursor = x_inicio
-        for trozos, w_palabra in linea:
-            x_trozo = x_cursor
-            for t, f in trozos:
-                draw.text((x_trozo, y_cursor), t, font=f, fill=color_texto)
-                x_trozo += f.getlength(t)
-            x_cursor += w_palabra + espacio
-
-        y_cursor += interlineado
-
-    return y_cursor
-
-    # 4. Frase de cierre en Calibri Light cursiva (eje Y 1700 por defecto)
+    # 4. Frase de cierre en Calibri Light cursiva (baja automáticamente si el párrafo es largo)
+    y_cierre_real = max(cfg["y_cierre"], y_fin_cuerpo + 50)
     draw.text(
-        (ancho_img / 2, cfg["y_cierre"]),
+        (ancho_img / 2, y_cierre_real),
         "Se extiende la presente constancia para los fines que el estudiante estime convenientes.",
         fill="#0070C0",
         anchor="mm",
@@ -392,7 +338,6 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
     draw = ImageDraw.Draw(cert)
     ancho_img, alto_img = cert.size
 
-    f_titulo = cargar_fuente("CALIBRIB.TTF", max(14, cfg["size_nombre"] - 8))
     f_nombre = cargar_fuente("CALIBRIB.TTF", cfg["size_nombre"])
     f_reg = cargar_fuente("CALIBRI.TTF", cfg["size_cuerpo"])
     f_bold = cargar_fuente("CALIBRIB.TTF", cfg["size_cuerpo"])
@@ -407,7 +352,7 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
     gap_vertical = max(40, cfg["y_cuerpo"] - cfg["y_nombre"])
     y_autoridad = cfg["y_nombre"] - gap_vertical
 
-    # 2. Encabezado de autoridad
+    # 1. Encabezado de autoridad
     linea_autoridad = f"{nombre_director}, Director de Relaciones Internacionales, deja constancia que:"
     draw.text(
         (ancho_img / 2, y_autoridad),
@@ -417,7 +362,7 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
         font=f_reg
     )
 
-    # 3. Nombre del Académico (Centrado, Azul)
+    # 2. Nombre del Académico (Centrado, Azul)
     draw.text(
         (ancho_img / 2, cfg["y_nombre"]),
         str(coord["nombre"]).strip(),
@@ -426,7 +371,7 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
         font=f_nombre
     )
 
-    # 4. Párrafo 1 (Justificado)
+    # 3. Párrafo 1 (Justificado)
     sem_txt = str(datos_curso["Semestre"]).lower()
     seg_p1 = [
         ("Académico/a de ", False),
@@ -448,7 +393,7 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
         fuente_bold=f_bold
     )
 
-    # 5. Párrafo 2 (Justificado)
+    # 4. Párrafo 2 (Justificado)
     inst_unidas = formatear_lista_coordinadores(todas_instituciones)
     seg_p2 = [
         ("Esta experiencia de aprendizaje colaborativo internacional (Collaborative Online International Learning – COIL) fue ejecutada conjuntamente entre ", False),
@@ -456,7 +401,7 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
         (", promoviendo el intercambio académico e intercultural entre estudiantes de ambas instituciones, y contempló una dedicación total de ", False),
         (f"{datos_curso['Horas']} horas cronológicas.", False),
     ]
-    dibujar_parrafo_justificado(
+    y_fin_p2 = dibujar_parrafo_justificado(
         draw=draw,
         segmentos=seg_p2,
         x_inicio=cfg["margen_x"],
@@ -467,16 +412,17 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
         fuente_bold=f_bold
     )
 
-    # 6. Frase de cierre en Calibri Light cursiva (eje Y 1700 por defecto)
+    # 5. Frase de cierre en Calibri Light cursiva
+    y_cierre_real = max(cfg["y_cierre"], y_fin_p2 + 50)
     draw.text(
-        (ancho_img / 2, cfg["y_cierre"]),
+        (ancho_img / 2, y_cierre_real),
         f"Se extiende la presente constancia para los fines que {trato} estime convenientes.",
         fill="#0070C0",
         anchor="mm",
         font=f_cierre
     )
 
-    # 7. Firma y cargo CENTRADO
+    # 6. Firma y cargo CENTRADO
     if os.path.exists("firma.png"):
         firma_img = Image.open("firma.png").convert("RGBA")
         ratio = cfg["ancho_firma"] / firma_img.width
@@ -495,7 +441,7 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
         font=f_cargo
     )
 
-    # 8. Fecha
+    # 7. Fecha
     draw.text(
         (ancho_img - cfg["margen_x"], alto_img - cfg["margen_y_fecha"]),
         obtener_fecha_chile(),
@@ -620,9 +566,9 @@ with tab_academico:
     st.caption("El archivo Excel (.xlsx) o CSV debe contener exactamente las columnas: `Nombre`, `Carrera` e `Institución` (o `Institucion`).")
     archivo_est = st.file_uploader("Subir base de datos de estudiantes *", type=["xlsx", "csv"])
     invertir_apellidos = st.checkbox(
-    "Si el archivo trae el nombre partido en 3 columnas (Apellido1 / Apellido2 / Nombres), reordenarlo a Nombre Apellido",
-    value=True
-)
+        "Si el archivo trae el nombre partido en 3 columnas (Apellido1 / Apellido2 / Nombres), reordenarlo a Nombre Apellido",
+        value=True
+    )
 
     if st.button("📤 Enviar Solicitud a Revisión", type="primary"):
         if not all([nombre_curso, email_contacto, archivo_est]) or len(lista_coords_input) == 0:
@@ -666,7 +612,7 @@ with tab_academico:
                 st.error(f"⚠️ Ocurrió un error al procesar la solicitud: {e}")
 
 # ------------------------------------------
-# PESTAÑA 2: PANEL ADMINISTRADOR (MOISÉS)
+# PESTAÑA 2: PANEL ADMINISTRADOR
 # ------------------------------------------
 with tab_admin:
     st.subheader("Panel de Revisión y Emisión Condicional")
@@ -829,13 +775,13 @@ with tab_admin:
                                 for _, fila_est in est_editados.iterrows():
                                     diploma = construir_diploma(plantilla, datos_curso, fila_est, nombre_director, cargo_director, cfg_diseno)
                                     buf_pdf = io.BytesIO()
-                                    diploma.save(buf_pdf, format="PDF", resolution=300.0)
+                                    guardar_pdf_optimizado(diploma, buf_pdf)
                                     zf.writestr(f"Estudiantes/Certificado_{str(fila_est['Nombre']).strip()}.pdf", buf_pdf.getvalue())
                                 if incluir_academicos:
                                     for c in coords_lista:
                                         const = construir_constancia_academico(plantilla, datos_curso, c, insts_unicas, nombre_director, cargo_director, cfg_diseno)
                                         buf_pdf_a = io.BytesIO()
-                                        const.save(buf_pdf_a, format="PDF", resolution=300.0)
+                                        guardar_pdf_optimizado(const, buf_pdf_a)
                                         zf.writestr(f"Academicos/Constancia_{c['nombre']}.pdf", buf_pdf_a.getvalue())
 
                             st.download_button(
