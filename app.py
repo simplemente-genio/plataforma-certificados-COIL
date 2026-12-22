@@ -26,17 +26,21 @@ if os.path.exists("Banner_COIL_UCT_corregido.webp"):
     st.image("Banner_COIL_UCT_corregido.webp", use_container_width=True)
 
 @st.cache_resource
-def conectar_gsheets():
-    scopes = [
-        "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/drive"
-    ]
-    creds = Credentials.from_service_account_info(
-        st.secrets["gcp_service_account"], scopes=scopes
-    )
-    client = gspread.authorize(creds)
-    sheet = client.open(st.secrets["sheet_name"])
-    return sheet
+def inicializar_hojas(_sheet):
+    ws_sol = _sheet.worksheet("Solicitudes")
+    ws_est = _sheet.worksheet("Estudiantes")
+    try:
+        if not ws_sol.row_values(1):
+            ws_sol.append_row([
+                "ID_Solicitud", "Fecha_Envio", "Email_Contacto", "Coordinadores",
+                "Nombre_Curso", "Horas", "Semestre", "Anio",
+                "Estado", "Fecha_Aprobacion", "Director_Firmante"
+            ])
+        if not ws_est.row_values(1):
+            ws_est.append_row(["ID_Solicitud", "Nombre", "Carrera", "Institucion"])
+    except Exception:
+        pass  # Si falla por cuota temporal al verificar, continúa usando las hojas ya creadas
+    return ws_sol, ws_est
 
 def inicializar_hojas(sheet):
     ws_sol = sheet.worksheet("Solicitudes")
