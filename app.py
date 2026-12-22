@@ -51,7 +51,17 @@ def inicializar_hojas(sheet):
         ws_est.append_row(["ID_Solicitud", "Nombre", "Carrera", "Institucion"])
     return ws_sol, ws_est
 
-def cargar_excel_estudiantes(archivo):
+import unicodedata
+
+def normalizar_texto_col(texto):
+    t = str(texto).strip().lower()
+    t = "".join(
+        c for c in unicodedata.normalize("NFD", t)
+        if unicodedata.category(c) != "Mn"
+    )
+    return t
+
+def cargar_excel_estudiantes(archivo, invertir_apellidos=False):
     if archivo.name.endswith('.xlsx'):
         df = pd.read_excel(archivo)
     else:
@@ -65,9 +75,42 @@ def cargar_excel_estudiantes(archivo):
         primera_linea = texto_csv.splitlines()[0]
         sep = ';' if ';' in primera_linea else ','
         df = pd.read_csv(io.BytesIO(raw_bytes), sep=sep, encoding=cod)
-    df.columns = df.columns.str.strip()
-    return df
 
+    # 1. Normalizar nombres de columnas (mayúsculas y tildes)
+    mapa_cols = {}
+    for c in df.columns:
+        clave = normalizar_texto_col(c)
+        if clave == "nombre":
+            mapa_cols[c] = "Nombre"
+        elif clave == "carrera":
+            mapa_cols[c] = "Carrera"
+        elif clave == "institucion":
+            mapa_cols[c] = "Institucion"
+    df = df.rename(columns=mapa_cols)
+
+    # 2. Si hay columnas Unnamed entre Nombre y Carrera, fusionarlas
+    cols_unnamed = [c for c in df.columns if str(c).startswith("Unnamed:")]
+    if "Nombre" in df.columns and cols_unnamed:
+        def unir_nombre(row):
+            partes = [str(row["Nombre"]).strip()] + [
+                str(row[c]).strip() for c in cols_unnamed
+                if pd.notna(row[c]) and str(row[c]).strip() != ""
+            ]
+            # Si viene partido en 3 (Apellido1, Apellido2, Nombres) y se pidió invertir:
+            if invertir_apellidos and len(partes) == 3:
+                return f"{partes[2]} {partes[0]} {partes[1]}"
+            return " ".join(partes)
+
+        df["Nombre"] = df.apply(unir_nombre, axis=1)
+        df = df.drop(columns=cols_unnamed)
+
+    # 3. Limpiar espacios extra
+    for col in ["Nombre", "Carrera", "Institucion"]:
+        if col in df.columns:
+            df[col] = df[col].astype(str).str.strip()
+
+    return df
+    
 def obtener_fecha_chile():
     meses = [
         "enero", "febrero", "marzo", "abril", "mayo", "junio",
@@ -504,6 +547,10 @@ with tab_academico:
     st.markdown("**Nómina de Estudiantes Aprobados**")
     st.caption("El archivo Excel (.xlsx) o CSV debe contener exactamente las columnas: `Nombre`, `Carrera` e `Institución` (o `Institucion`).")
     archivo_est = st.file_uploader("Subir base de datos de estudiantes *", type=["xlsx", "csv"])
+    invertir_apellidos = st.checkbox(
+    "Si el archivo trae el nombre partido en 3 columnas (Apellido1 / Apellido2 / Nombres), reordenarlo a Nombre Apellido",
+    value=True
+)
 
     if st.button("📤 Enviar Solicitud a Revisión", type="primary"):
         if not all([nombre_curso, email_contacto, archivo_est]) or len(lista_coords_input) == 0:
@@ -512,7 +559,7 @@ with tab_academico:
             try:
                 texto_coordinadores = formatear_lista_coordinadores(lista_coords_input)
 
-                df_est = cargar_excel_estudiantes(archivo_est)
+                df_est = cargar_excel_estudiantes(archivo_est, invertir_apellidos=invertir_apellidos)
                 df_est = df_est.rename(columns={"Institución": "Institucion"})
                 columnas_req = {"Nombre", "Carrera", "Institucion"}
 
