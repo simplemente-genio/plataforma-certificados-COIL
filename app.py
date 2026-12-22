@@ -452,13 +452,13 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
 
     return cert
 
-def guardar_pdf_optimizado(imagen, buffer, ancho_max=2000, quality=85):
+def guardar_pdf_optimizado(imagen, buffer, ancho_max=1500, quality=72):
     img_opt = imagen.convert("RGB")
     if img_opt.width > ancho_max:
         ratio = ancho_max / img_opt.width
         nuevo_alto = int(img_opt.height * ratio)
         img_opt = img_opt.resize((ancho_max, nuevo_alto), Image.Resampling.LANCZOS)
-    img_opt.save(buffer, format="PDF", resolution=150.0, quality=quality, optimize=True)
+    img_opt.save(buffer, format="PDF", resolution=120.0, quality=quality, optimize=True)
 
 # ==========================================
 # 3. ENVÍO DE CORREO ELECTRÓNICO
@@ -636,7 +636,7 @@ with tab_admin:
         with st.expander("⚙️ Configuración de Autoridad Firmante y Diseño del Diploma", expanded=False):
             c_dir1, c_dir2 = st.columns(2)
             with c_dir1:
-                nombre_director = st.text_input("Nombre Director/a Firmante (Confirmar antes de emitir):", value="Emilio Moya")
+                nombre_director = st.text_input("Nombre Director Firmante (Confirmar antes de emitir):", value="Emilio Moya")
             with c_dir2:
                 cargo_director = st.text_input("Cargo Institucional:", value="Director de Relaciones Internacionales\nUniversidad Católica de Temuco")
 
@@ -724,7 +724,7 @@ with tab_admin:
                         if st.button("✅ APROBAR, GENERAR Y ENVIAR POR CORREO", type="primary"):
                             with st.spinner("Generando certificados PDF (Estudiantes y Académicos) y enviando correo..."):
                                 buffer_zip = io.BytesIO()
-                                with zipfile.ZipFile(buffer_zip, "w") as zf:
+                                with zipfile.ZipFile(buffer_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
                                     for _, fila_est in est_editados.iterrows():
                                         diploma = construir_diploma(
                                             plantilla=plantilla,
@@ -753,6 +753,9 @@ with tab_admin:
                                             guardar_pdf_optimizado(const, buf_pdf_a)
                                             zf.writestr(f"Academicos/Constancia_{c['nombre']}.pdf", buf_pdf_a.getvalue())
 
+                                peso_mb = len(buffer_zip.getvalue()) / (1024 * 1024)
+                                st.info(f"📦 Tamaño del ZIP generado: **{peso_mb:.2f} MB**")
+
                                 enviar_zip_por_correo(
                                     destinatario=datos_curso["Email_Contacto"],
                                     datos_curso=datos_curso,
@@ -771,7 +774,7 @@ with tab_admin:
                     with col_btn2:
                         if st.button("⬇️ Generar solo copia de respaldo (.zip)"):
                             buffer_zip_local = io.BytesIO()
-                            with zipfile.ZipFile(buffer_zip_local, "w") as zf:
+                            with zipfile.ZipFile(buffer_zip_local, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
                                 for _, fila_est in est_editados.iterrows():
                                     diploma = construir_diploma(plantilla, datos_curso, fila_est, nombre_director, cargo_director, cfg_diseno)
                                     buf_pdf = io.BytesIO()
