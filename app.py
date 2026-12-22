@@ -435,6 +435,14 @@ def construir_constancia_academico(plantilla, datos_curso, coord, todas_instituc
 
     return cert
 
+def guardar_pdf_optimizado(imagen, buffer, ancho_max=2000, quality=85):
+    img_opt = imagen.convert("RGB")
+    if img_opt.width > ancho_max:
+        ratio = ancho_max / img_opt.width
+        nuevo_alto = int(img_opt.height * ratio)
+        img_opt = img_opt.resize((ancho_max, nuevo_alto), Image.Resampling.LANCZOS)
+    img_opt.save(buffer, format="PDF", resolution=150.0, quality=quality, optimize=True)
+
 # ==========================================
 # 3. ENVÍO DE CORREO ELECTRÓNICO
 # ==========================================
@@ -710,7 +718,7 @@ with tab_admin:
                                             cfg=cfg_diseno
                                         )
                                         buf_pdf = io.BytesIO()
-                                        diploma.save(buf_pdf, format="PDF", resolution=300.0)
+                                        guardar_pdf_optimizado(diploma, buf_pdf)
                                         zf.writestr(f"Estudiantes/Certificado_{str(fila_est['Nombre']).strip()}.pdf", buf_pdf.getvalue())
 
                                     if incluir_academicos:
@@ -725,7 +733,7 @@ with tab_admin:
                                                 cfg=cfg_diseno
                                             )
                                             buf_pdf_a = io.BytesIO()
-                                            const.save(buf_pdf_a, format="PDF", resolution=300.0)
+                                            guardar_pdf_optimizado(const, buf_pdf_a)
                                             zf.writestr(f"Academicos/Constancia_{c['nombre']}.pdf", buf_pdf_a.getvalue())
 
                                 enviar_zip_por_correo(
