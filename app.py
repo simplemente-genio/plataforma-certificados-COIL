@@ -636,9 +636,9 @@ with tab_admin:
         with st.expander("⚙️ Configuración de Autoridad Firmante y Diseño del Diploma", expanded=False):
             c_dir1, c_dir2 = st.columns(2)
             with c_dir1:
-                nombre_director = st.text_input("Nombre Director/a Firmante (Confirmar antes de emitir):", value="Nombre Director/a")
+                nombre_director = st.text_input("Nombre Director/a Firmante (Confirmar antes de emitir):", value="Emilio Moya")
             with c_dir2:
-                cargo_director = st.text_input("Cargo Institucional:", value="Director/a de Relaciones Internacionales\nUniversidad Católica de Temuco")
+                cargo_director = st.text_input("Cargo Institucional:", value="Director de Relaciones Internacionales\nUniversidad Católica de Temuco")
 
             st.markdown("**Coordenadas y Tamaños (en píxeles)**")
             g1, g2, g3, g4 = st.columns(4)
