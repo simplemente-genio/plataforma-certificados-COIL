@@ -256,7 +256,7 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
         (str(est["Carrera"]).strip(), True),
         (" de ", False),
         (str(est["Institucion"]).strip(), True),
-        (", por haber aprobado exitosamente el curso ", False),
+        (", aprobó exitosamente el curso ", False),
         (f"«{datos_curso['Nombre_Curso']}»", True),
         (", desarrollado bajo la metodología Collaborative Online International Learning (COIL) durante el ", False),
         (f"{datos_curso['Semestre']} semestre de {datos_curso['Anio']}", True),
