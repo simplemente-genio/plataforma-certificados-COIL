@@ -266,16 +266,70 @@ def construir_diploma(plantilla, datos_curso, est, nombre_director, cargo_direct
         (f"{datos_curso['Coordinadores']}.", True),
     ]
 
-    dibujar_parrafo_justificado(
-        draw=draw,
-        segmentos=segmentos_cuerpo,
-        x_inicio=cfg["margen_x"],
-        y_inicio=cfg["y_cuerpo"],
-        ancho_max=ancho_img - (2 * cfg["margen_x"]),
-        interlineado=int(cfg["size_cuerpo"] * 1.45),
-        fuente_reg=f_reg,
-        fuente_bold=f_bold
-    )
+    def dibujar_parrafo_justificado(draw, segmentos, x_inicio, y_inicio, ancho_max, interlineado, fuente_reg, fuente_bold, color_texto="#222222"):
+    # Guardamos cada palabra como una lista de "trozos" [(texto, fuente), ...]
+    # para que una coma después de un texto en negrita quede pegada sin espacio.
+    tokens = []
+    puntuacion = {",", ".", ";", ":", ")", "»"}
+
+    for texto, es_bold in segmentos:
+        fuente = fuente_bold if es_bold else fuente_reg
+        for p in texto.split(" "):
+            if p == "":
+                continue
+            # Si empieza con signo de puntuación, se pega al token anterior
+            if tokens and p[0] in puntuacion:
+                tokens[-1].append((p, fuente))
+            else:
+                tokens.append([(p, fuente)])
+
+    # Calcular ancho de cada token completo
+    palabras = []
+    for trozos in tokens:
+        w_total = sum(f.getlength(t) for t, f in trozos)
+        palabras.append((trozos, w_total))
+
+    lineas = []
+    linea_actual = []
+    ancho_actual = 0
+    ancho_espacio = fuente_reg.getlength(" ")
+
+    for trozos, w_palabra in palabras:
+        if not linea_actual:
+            linea_actual.append((trozos, w_palabra))
+            ancho_actual = w_palabra
+        elif ancho_actual + ancho_espacio + w_palabra <= ancho_max:
+            linea_actual.append((trozos, w_palabra))
+            ancho_actual += ancho_espacio + w_palabra
+        else:
+            lineas.append(linea_actual)
+            linea_actual = [(trozos, w_palabra)]
+            ancho_actual = w_palabra
+    if linea_actual:
+        lineas.append(linea_actual)
+
+    y_cursor = y_inicio
+    for idx, linea in enumerate(lineas):
+        es_ultima_linea = (idx == len(lineas) - 1)
+        total_ancho_palabras = sum(item[1] for item in linea)
+        num_espacios = len(linea) - 1
+
+        if es_ultima_linea or num_espacios == 0:
+            espacio = ancho_espacio
+        else:
+            espacio = (ancho_max - total_ancho_palabras) / num_espacios
+
+        x_cursor = x_inicio
+        for trozos, w_palabra in linea:
+            x_trozo = x_cursor
+            for t, f in trozos:
+                draw.text((x_trozo, y_cursor), t, font=f, fill=color_texto)
+                x_trozo += f.getlength(t)
+            x_cursor += w_palabra + espacio
+
+        y_cursor += interlineado
+
+    return y_cursor
 
     # 4. Frase de cierre en Calibri Light cursiva (eje Y 1700 por defecto)
     draw.text(
