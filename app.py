@@ -42,30 +42,6 @@ def conectar_gsheets():
 def inicializar_hojas(_sheet):
     ws_sol = _sheet.worksheet("Solicitudes")
     ws_est = _sheet.worksheet("Estudiantes")
-    try:
-        if not ws_sol.row_values(1):
-            ws_sol.append_row([
-                "ID_Solicitud", "Fecha_Envio", "Email_Contacto", "Coordinadores",
-                "Nombre_Curso", "Horas", "Semestre", "Anio",
-                "Estado", "Fecha_Aprobacion", "Director_Firmante"
-            ])
-        if not ws_est.row_values(1):
-            ws_est.append_row(["ID_Solicitud", "Nombre", "Carrera", "Institucion"])
-    except Exception:
-        pass  # Si falla por cuota temporal al verificar, continúa usando las hojas ya creadas
-    return ws_sol, ws_est
-
-def inicializar_hojas(sheet):
-    ws_sol = sheet.worksheet("Solicitudes")
-    if not ws_sol.row_values(1):
-        ws_sol.append_row([
-            "ID_Solicitud", "Fecha_Envio", "Email_Contacto", "Coordinadores",
-            "Nombre_Curso", "Horas", "Semestre", "Anio",
-            "Estado", "Fecha_Aprobacion", "Director_Firmante"
-        ])
-    ws_est = sheet.worksheet("Estudiantes")
-    if not ws_est.row_values(1):
-        ws_est.append_row(["ID_Solicitud", "Nombre", "Carrera", "Institucion"])
     return ws_sol, ws_est
 
 import unicodedata
