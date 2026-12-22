@@ -26,6 +26,19 @@ if os.path.exists("Banner_COIL_UCT_corregido.webp"):
     st.image("Banner_COIL_UCT_corregido.webp", use_container_width=True)
 
 @st.cache_resource
+def conectar_gsheets():
+    scopes = [
+        "https://www.googleapis.com/auth/spreadsheets",
+        "https://www.googleapis.com/auth/drive"
+    ]
+    creds = Credentials.from_service_account_info(
+        st.secrets["gcp_service_account"], scopes=scopes
+    )
+    client = gspread.authorize(creds)
+    sheet = client.open(st.secrets["sheet_name"])
+    return sheet
+
+@st.cache_resource
 def inicializar_hojas(_sheet):
     ws_sol = _sheet.worksheet("Solicitudes")
     ws_est = _sheet.worksheet("Estudiantes")
